@@ -140,6 +140,8 @@ def test_view_command_prints_the_current_view(tmp_path, monkeypatch, capsys):
 
 
 def test_view_uses_the_holiday_table_for_the_next_session(tmp_path, monkeypatch, capsys):
+    from twsig import taipei
+    monkeypatch.setattr(taipei, "taipei_today", lambda now=None: "2026-11-28")   # the morning after the plan day
     home = make_home(tmp_path)
     monkeypatch.setattr(calendar, "closed_days", lambda p: {"2026-11-30"})
     code, out, _ = main(["view", "--home", home], capsys)
