@@ -1,0 +1,5 @@
+{"statusCode": 200, "message": "OK", "items": {"total": 2, "per_page": 30, "current_page": 1, "last_page": 1, "from": 1, "to": 2,
+ "data": [
+  {"newsId": 5001, "title": "台積電(2330)法說會 展望樂觀 ", "publishAt": 1764604800, "market": [{"code": "2330", "name": "台積電"}]},
+  {"newsId": 5002, "title": "大盤觀察 量能不足", "publishAt": 1764608400, "market": []}
+ ]}}
