@@ -10,10 +10,21 @@ func failUsage(_ line: String) -> Never {
     exit(2)
 }
 
+/// nil when no root is known; a dry run of a standalone bundle without its temporary support and caches folders
+/// ends here (exit 2), before anything is copied or started.
 func resolveConfig() -> Config? {
-    try? Config.resolve(env: environment, bundleResources: Bundle.main.resourceURL,
-                        userHome: FileManager.default.homeDirectoryForCurrentUser)
+    do {
+        return try Config.resolve(env: environment, bundleResources: Bundle.main.resourceURL,
+                                  userHome: FileManager.default.homeDirectoryForCurrentUser)
+    } catch ConfigError.dryNeeds(let name) {
+        failUsage("dry mode needs \(name)")
+    } catch {
+        return nil
+    }
 }
+
+/// The bundle runs from a translocated copy (opened straight from the download folder).
+let translocated = Translocation.applies(bundlePath: Bundle.main.bundlePath)
 
 /// Dry mode never falls back to the real home, fingerprint file, preferences or LaunchAgents:
 /// each of these must be set, or the process ends here before it starts or touches anything.
@@ -38,7 +49,7 @@ let mode = arguments.first.flatMap { $0.hasPrefix("--") ? $0 : nil }
 switch mode {
 case "--version":
     guard arguments.count == 1 else { failUsage("usage: Desk --version") }
-    print("{\"version\":\"0.1.0\"}")
+    print("{\"version\":\"\(AppVersion.string)\"}")
     exit(0)
 
 case "--run":
@@ -49,11 +60,25 @@ case "--run":
     default: failUsage("usage: Desk --run [--force]")
     }
     requireDryPaths()
+    if translocated {
+        print(RunReport(decision: "translocated", outcome: "skipped").jsonLine())
+        exit(0)
+    }
     guard let config = resolveConfig() else {
         print(RunReport(decision: "no project", outcome: "skipped").jsonLine())
         exit(0)
     }
-    let runner = Runner(engine: Engine(config: config, runner: SystemProcessRunner()), prefs: makePrefs(config),
+    // The standalone app's engine tree is brought up to the bundle's first, under the same lock as the run.
+    if let sync = PayloadSync(config: config) {
+        let lines = sync.ensure(lockFile: config.runLock)
+        if !lines.isEmpty {
+            for line in lines { FileHandle.standardError.write(Data((line + "\n").utf8)) }
+            print(RunReport(decision: "payload", outcome: "failed").jsonLine())
+            exit(0)
+        }
+    }
+    let engineRunner = SystemProcessRunner(environment: config.engineEnvironment(environment))
+    let runner = Runner(engine: Engine(config: config, runner: engineRunner), prefs: makePrefs(config),
                         notifier: Notifiers.make(dry: dry),
                         signal: dry ? NoSignal() : DistributedSignal(), lockFile: config.runLock)
     let report = runner.run(now: Date(), force: force)
@@ -84,11 +109,11 @@ case "--snapshot":
 
 case nil:
     requireDryPaths()
-    let config = resolveConfig()
+    let config = translocated ? nil : resolveConfig()
     let hidden = dry && environment["TWSIG_DESK_HIDDEN"] == "1"
     let probeFile = dry ? environment["TWSIG_DESK_PROBE"].flatMap { $0.isEmpty ? nil : URL(fileURLWithPath: $0) } : nil
     let setup = Setup(config: config, prefs: config.map(makePrefs), dry: dry, hidden: hidden,
-                      probe: Probe(file: probeFile))
+                      probe: Probe(file: probeFile), translocated: translocated)
     MainActor.assumeIsolated {
         let app = NSApplication.shared
         app.setActivationPolicy(hidden ? .accessory : .regular)

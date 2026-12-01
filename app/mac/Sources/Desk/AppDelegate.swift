@@ -25,6 +25,8 @@ struct Setup {
     var dry: Bool
     var hidden: Bool
     var probe: Probe
+    /// Opened from a translocated copy: only the move-it-first state, nothing installed or started.
+    var translocated = false
 }
 
 enum TaipeiClock {
@@ -63,7 +65,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         super.init()
     }
 
-    private var processRunner: ProcessRunner { SystemProcessRunner() }
+    /// Runs the engine: in the standalone app with the bundled Python's environment (Config.engineEnvironment).
+    private var processRunner: ProcessRunner {
+        SystemProcessRunner(environment: setup.config?.engineEnvironment(ProcessInfo.processInfo.environment))
+    }
 
     // MARK: - Launch
 
@@ -84,12 +89,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             MainActor.assumeIsolated { self?.ranElsewhere() }
         })
 
+        if setup.translocated {
+            setup.probe.note("translocated")
+            showState(Texts.translocated, actions: [
+                StateView.Action(title: Texts.quit) { NSApp.terminate(nil) },
+            ])
+            return
+        }
         guard let config = setup.config, let prefs = setup.prefs else {
             setup.probe.note("config-failed")
             showState(Texts.noProject)
             return
         }
-        beginEnvironment(config, prefs)
+        beginPayload(config, prefs)
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
@@ -152,7 +164,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// The server runs and its page is on screen.
     private var pageShown: Bool { window != nil && stateView.isHidden }
 
-    // 2. The Python environment.
+    // 2a. The standalone app's engine tree, copied from the bundle when the root does not hold this version.
+    private func beginPayload(_ config: Config, _ prefs: Prefs) {
+        guard let sync = PayloadSync(config: config) else {
+            beginEnvironment(config, prefs)
+            return
+        }
+        showState(Texts.preparing)
+        work.async {
+            var lines: [String] = []
+            if sync.needed {
+                DispatchQueue.main.async {
+                    self.setup.probe.note("preparing \(EnvStep.payload.rawValue)")
+                    self.showState(Texts.preparing, lines: [Texts.step(.payload)])
+                }
+                lines = sync.ensure(lockFile: config.runLock)
+            }
+            DispatchQueue.main.async {
+                if lines.isEmpty {
+                    self.beginEnvironment(config, prefs)
+                    return
+                }
+                self.setup.probe.note("prepare-failed")
+                self.showState(Texts.prepareFailed, lines: lines, actions: [
+                    StateView.Action(title: Texts.retry) { self.beginPayload(config, prefs) },
+                ])
+            }
+        }
+    }
+
+    // 2b. The Python environment.
     private func beginEnvironment(_ config: Config, _ prefs: Prefs) {
         showState(Texts.preparing)
         let environment = Environment(config: config, runner: processRunner)
@@ -228,7 +269,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     // 4. and 5. The schedule, then the server.
     private func beginServer(_ config: Config, _ prefs: Prefs) {
         if web.bridge.service == nil {
-            web.bridge.service = Bridge.service(config: config, prefs: prefs, runner: setup.dry ? nil : processRunner)
+            web.bridge.service = Bridge.service(config: config, prefs: prefs,
+                                                runner: setup.dry ? nil : SystemProcessRunner())
         }
         if web.bridge.guardian == nil {
             web.bridge.guardian = Guard(engine: Engine(config: config, runner: processRunner), prefs: prefs)

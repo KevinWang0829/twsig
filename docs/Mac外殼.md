@@ -2,7 +2,7 @@
 
 `股票提醒.app` 是一個很薄的 Mac 程式：它替你在固定的時間跑每天的更新、在有事要做時通知你，並在一個視窗裡顯示六個頁面（頁面本身見 `docs/畫面說明.md`）。所有的規則、清單和帳都由專案裡的引擎（`twsig`）算；外殼只讀狀態檔 `status.json`、看帳本檔在不在，其他事都交給 `twsig` 指令和頁面。軟體只列出照規則該做的買賣，下單永遠是你自己到券商做。
 
-原始碼在 `app/mac`（Swift），設計與每一項決定的理由在 `docs/2026-11-28-Mac桌面軟體-design.md` 第八、十一、二十節。
+原始碼在 `app/mac`（Swift），設計與每一項決定的理由在 `docs/2026-11-28-Mac桌面軟體-design.md` 第八、十一、二十節。App 有兩種：從原始碼建置、用專案資料夾裡的引擎的那一種（第一到第十節），和可以下載、自己帶著 Python 與引擎的那一種（第十一節）。
 
 ## 一、打開 App 時，它依序做什麼
 
@@ -124,10 +124,11 @@ app/mac/build.sh
 | `Desk` | 沒有參數（或第一個參數不是 `--` 開頭，例如 Finder 給的）：打開 App（第一節）；其他 `--` 開頭的參數一律拒絕 |
 | `Desk --run [--force]` | 排程叫的就是這個：照第三節的規則決定要不要更新，印一行 JSON 的結果；`--force` 不管規則都跑 |
 | `Desk --snapshot 網址 輸出資料夾 [--width N] [--height N] [--eval 名字=檔案] 頁面[@寬度]…` | 在看不見的 WebKit 視窗裡把頁面畫成 PNG，加一份 `report.json`（每一頁的標題和 `--eval` 的結果）；不在試跑模式、或少了下面四個路徑之一，就拒絕啟動 |
-| `Desk --version` | 印 `{"version":"0.1.0"}` |
+| `Desk --version` | 印 `{"version":"0.2.0"}`（版本號只在 `app/mac/Info.plist` 設；`pyproject.toml` 和 Swift 裡的那一份由測試核對） |
 | `TWSIG_DESK_DRY=1` | 試跑模式：不碰系統的通知、不執行 `launchctl`、不用系統的偏好設定；必須同時給下面四個路徑，少一個就不啟動 |
 | `TWSIG_DESK_HOME`、`TWSIG_DESK_ANCHOR`、`TWSIG_DESK_PREFS_FILE`、`TWSIG_DESK_AGENTS_DIR` | 使用者資料夾、指紋檔、偏好設定檔（JSON）、排程檔要寫進的資料夾，試跑時都指到暫存的地方 |
-| `TWSIG_DESK_ROOT` | 用這個資料夾當專案，不讀 App 裡的 `desk.json` |
+| `TWSIG_DESK_SUPPORT`、`TWSIG_DESK_CACHES` | 代替 `~/Library/Application Support/twsig-desk` 和 `~/Library/Caches/twsig-desk` 的資料夾（第十一節）。可以下載的那一種 App 在試跑模式時，少了這兩個也不啟動，所以測試絕不會把引擎複製進真的資料夾 |
+| `TWSIG_DESK_ROOT` | 用這個資料夾當專案，不讀 App 裡的 `desk.json`；可以下載的那一種 App 只在試跑模式聽它，而且那個資料夾照開發用的方式跑（用它自己的 `.venv`，不複製引擎進去） |
 | `TWSIG_DESK_NO_RUN=1` | 打開 App 時不跑更新 |
 | `TWSIG_DESK_NO_UPDATE=1` | 更新時不下載（`twsig daily --no-update`） |
 | `TWSIG_DESK_HIDDEN=1`、`TWSIG_DESK_PROBE=檔案` | 只在試跑模式有效：視窗永遠不顯示；每進入一個狀態就在那個檔寫一行 |
@@ -176,3 +177,75 @@ app/mac/build.sh
 | 視窗 | 關閉視窗 ⌘W、縮到最小、縮放 |
 
 「設定…」「更新資料」和「前往」的項目交給頁面做（一個 `twsig:menu` 事件），規矩和按左邊那一欄的名字或更新鈕一樣：第一次設定時、更新正在跑時（只有「更新資料」）、對話框開著時、或頁面要求重新打開 App 時，什麼都不做；按的是正在看的那一頁，就重新讀一次。App 自己的畫面（準備中、失敗、指紋不合）顯示時，這些項目是灰的。
+
+## 十一、可以下載的 App
+
+### 它帶著什麼
+
+`app/mac/package.sh` 做出來的 `股票提醒.app` 不需要專案資料夾，也不用另外裝 Python。它的 `Contents/Resources/payload/` 裡有兩樣東西：
+
+| 資料夾 | 是什麼 |
+|---|---|
+| `python/` | Python 3.9（python-build-standalone 的 Apple 晶片版），加上 pandas 2.0.0、numpy 1.24.2 和它們需要的套件；拿掉了測試、IDLE、Tk、pip 這些引擎用不到的東西，授權檔都留著 |
+| `root/` | 引擎執行時要讀的檔：`src/twsig`、`rules`、`registrations`、`reports`、`seed`、`app/web`、`pyproject.toml`。沒有 `data/` |
+
+`Contents/Resources/desk.json` 記著這份內容的版本（App 的版本號加上 `root/` 和 `python/` 內容的雜湊），引擎、Python 或任何一個套件一改，版本就跟著變。
+
+### 引擎和資料在哪裡
+
+| 檔案或資料夾 | 是什麼 |
+|---|---|
+| `~/Library/Application Support/twsig-desk/root/` | 引擎的資料夾：從 App 複製出來的那幾樣，加上 `data/`（上市、上櫃的資料庫和算好的中間檔） |
+| `~/Library/Application Support/twsig-desk/python/` | 從 App 複製出來的 Python 和套件；引擎用的就是這一份，不是 App 裡的那一份 |
+| `~/Library/Application Support/twsig-desk/root/.payload` | 現在 `root/` 和 `python/` 裝的是哪一版 |
+| `~/Library/Caches/twsig-desk/pycache/` | Python 編譯好的檔；刪了會自己再產生 |
+
+使用者資料夾、指紋檔、偏好設定、排程、`run.log` 和第二節一樣。引擎跑的時候用的是上面 `python/` 裡的 Python，工作資料夾是 `root/`；App 本身從來不被寫入，簽章一直是好的。
+
+### 打開時多的那一步
+
+第一節的第 2 步之前，App 先看 `root/.payload` 是不是自己帶的這一版、`root/` 和 `python/` 都在不在。不是（第一次打開，或 App 換了新版）時，畫面寫「準備中」和「安裝程式檔案」，把引擎和它的 Python（大約 100 MB，幾秒鐘）解到 `~/Library/Application Support/twsig-desk/`：`payload/root` 的那幾樣整份換進 `root/`，`payload/python` 整個換成 `python/`。都先完整複製到旁邊的暫存資料夾（`root/.payload-incoming`、`.python-incoming`），再換上，App 已經不帶的舊檔一起拿掉，最後才寫 `.payload`。複製只帶檔案內容、權限和捷徑，不帶 macOS 加在下載檔上的標記；程式本身的簽章在檔案裡面，照樣是好的。`root/data` 和你的檔（使用者資料夾、指紋檔）一律不碰。複製到一半被打斷時沒有 `.payload`，下次打開會從頭再做一次。失敗時寫「準備失敗」、錯誤的那幾行和「再試一次」。
+
+這一步和更新用同一把鎖（`run.lock`）。排程叫起來的 `Desk --run` 在更新之前也做同一步，所以 App 換新版後，不管是你先打開還是排程先叫，都會先換好引擎再跑。
+
+建立 Python 環境那一步在這種 App 裡不做，只檢查 `python/` 裡的 Python 載得進 `twsig`、`pandas`、`numpy`。
+
+### 第一次打開（在下載它的那台 Mac 上）
+
+1. 解開 zip，**先把 `股票提醒.app` 拖進「應用程式」資料夾**，再從那裡打開。直接在「下載項目」裡打開時，macOS 會把它放在一個臨時的位置跑，排程會記到一個關掉就消失的路徑；所以這時 App 只寫「請先把 App 移到「應用程式」資料夾，再打開」和一顆「結束」，什麼都不裝、什麼都不跑（排程叫起來的那一次也一樣什麼都不做）。
+2. macOS 會說無法確認開發者、不讓你打開（App 沒有經過 Apple 的公證）。到「系統設定 → 隱私權與安全性」，往下找到「股票提醒」那一行，按「仍要打開」，再確認一次。
+3. 接著和第六節一樣：通知要不要允許、背景項目的告知。不會再問「桌面」資料夾，因為這種 App 的東西都不在桌面上。
+4. 沒有搬資料過來的話，第一次會下載全部的歷史資料，要好幾個小時；可以中途關掉，下次打開會接著下載。
+
+### App 換新版
+
+下載新的 zip，用新的 `股票提醒.app` 換掉「應用程式」裡的舊的，再打開一次。新版會照上面的那一步把引擎換新，`data/`、帳本和紀錄都不動。換掉之後第一次打開，macOS 可能又要你到「隱私權與安全性」按一次「仍要打開」。
+
+### 搬到另一台 Mac
+
+1. 在舊的 Mac 上結束 App。
+2. 把 `~/Library/Application Support/twsig-desk` 和 `~/Library/Application Support/twsig-desk-anchor` 兩個資料夾整個複製到新 Mac 的同一個位置（Finder 的「前往 > 前往檔案夾」貼上 `~/Library/Application Support`）。兩個都要，少了指紋檔，App 會停在「紀錄和另存的指紋不合」。
+3. 在新 Mac 上照「第一次打開」做。
+
+不複製的話，新 Mac 的第一次打開會從頭下載全部的歷史資料（好幾個小時，可以中斷、下次接著下載），而且帳本和紀錄是空的。
+
+從開發用的那一種 App 搬過來時，使用者資料夾和指紋檔本來就在上面兩個資料夾裡；資料庫在專案資料夾的 `data/`，要另外複製到 `~/Library/Application Support/twsig-desk/root/data/`。
+
+### 做這個 App
+
+```
+app/mac/package.sh
+```
+
+它只做建置，不安裝、不打開、不碰排程，也不碰 `app/mac/build/`。第一次要網路：從 python-build-standalone 的 GitHub 發行頁下載 Python（核對發行頁的 SHA256SUMS 和寫死在腳本裡的檢查碼），從 PyPI 下載套件（核對寫死在腳本裡的雜湊）；都存在 `app/mac/.build/payload-cache/`，之後就不用網路。和 `build.sh` 一樣在系統的暫存資料夾組好、用臨時簽章簽好（`payload` 裡每一個執行檔和程式庫各簽一次，再簽整個 App，最後 `codesign --verify --deep --strict` 檢查），做好 zip，再把 App 和 `股票提醒-0.2.0-arm64.zip` 搬到 `app/mac/dist/`（可以多給一個資料夾）。最後印出這兩個路徑。
+
+### 移除
+
+照第七節做；第 4 步的 `~/Library/Application Support/twsig-desk` 裡現在也有引擎（`root/`）、它的 Python（`python/`）和資料庫（`root/data/`），要完全移除就連這個資料夾一起刪（先把要留的帳和紀錄複製出來）。`~/Library/Caches/twsig-desk` 也可以刪。
+
+### 限制
+
+- **只能在 Apple 晶片的 Mac 上跑**（M1 以後），macOS 13 以上。
+- **沒有經過 Apple 公證。** 第一次打開、和每次換新版之後，都要到「隱私權與安全性」按「仍要打開」。
+- **不會自己更新。** 新版要自己下載、自己換。
+- **在真的下載下來的 Mac 上，下面這些都還沒有試過：** macOS 對下載檔加的隔離標記、「仍要打開」之後解出來的 Python 能不能照常執行、在「下載項目」直接打開時的那個畫面、以及搬到「應用程式」之後的排程。檢查都是在這台 Mac 上用試跑模式做的。

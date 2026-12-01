@@ -24,9 +24,11 @@ public enum Texts {
     public static let recheck = "再核對"
     public static let acceptCurrent = "以現在的紀錄為準"
     public static let retry = "再試一次"
+    public static let translocated = "請先把 App 移到「應用程式」資料夾，再打開"
 
     public static func step(_ step: EnvStep) -> String {
         switch step {
+        case .payload: return "安裝程式檔案"
         case .venv: return "建立 Python 環境"
         case .packages: return "安裝套件"
         case .path: return "設定程式路徑"

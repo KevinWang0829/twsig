@@ -63,14 +63,11 @@ public struct Runner {
 
     public func run(now: Date, force: Bool = false) -> RunReport {
         guard let lockFile = lockFile else { return unlockedRun(now: now, force: force) }
-        try? FileManager.default.createDirectory(at: lockFile.deletingLastPathComponent(),
-                                                 withIntermediateDirectories: true)
-        let fd = open(lockFile.path, O_CREAT | O_RDWR, 0o644)
-        guard fd >= 0 else { return RunReport(decision: "no lock", outcome: "failed") }
-        defer { close(fd) }
-        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { return RunReport(decision: "locked", outcome: "busy") }
-        defer { flock(fd, LOCK_UN) }
-        return unlockedRun(now: now, force: force)
+        switch RunLock.withExclusive(lockFile, { unlockedRun(now: now, force: force) }) {
+        case .done(let report): return report
+        case .busy: return RunReport(decision: "locked", outcome: "busy")
+        case .unavailable: return RunReport(decision: "no lock", outcome: "failed")
+        }
     }
 
     private func unlockedRun(now: Date, force: Bool) -> RunReport {

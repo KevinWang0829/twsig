@@ -96,6 +96,9 @@ public final class Server {
         process.arguments = ["-m", "twsig", "serve", "--home", config.home.path,
                              "--anchor", config.anchor.path, "--web", config.web.path]
         process.currentDirectoryURL = config.root
+        if let environment = config.engineEnvironment(ProcessInfo.processInfo.environment) {
+            process.environment = environment
+        }
         process.standardInput = FileHandle.nullDevice
         let outPipe = Pipe()
         let errPipe = Pipe()

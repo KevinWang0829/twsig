@@ -15,6 +15,14 @@ OUT = MAC / ".build" / "bundle-test"
 APP = OUT / "股票提醒.app"
 
 
+def _version():
+    """The app's version, as Info.plist sets it (tests/test_mac_package.py holds the other copies to it)."""
+    r = subprocess.run(["plutil", "-extract", "CFBundleShortVersionString", "raw", str(MAC / "Info.plist")],
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    return r.stdout.strip()
+
+
 def _listing(folder):
     """Every path under the folder with its modification time; None when the folder is absent."""
     if not folder.exists():
@@ -91,7 +99,7 @@ def test_info_plist_is_valid_and_names_the_app(bundle):
     assert info["CFBundleExecutable"] == "Desk"
     assert info["CFBundleIconFile"] == "AppIcon"
     assert info["CFBundlePackageType"] == "APPL"
-    assert info["CFBundleShortVersionString"] == "0.1.0"
+    assert info["CFBundleShortVersionString"] == _version()
     assert info["CFBundleVersion"] == "1"
     assert info["LSMinimumSystemVersion"] == "13.0"
     assert info["NSHighResolutionCapable"] is True
@@ -113,7 +121,7 @@ def test_bundle_version(bundle, tmp_path):
     r = subprocess.run([str(bundle / "Contents" / "MacOS" / "Desk"), "--version"], capture_output=True,
                        text=True, env=_dry_env(tmp_path), cwd=str(tmp_path), timeout=60)
     assert r.returncode == 0, r.stderr
-    assert json.loads(r.stdout) == {"version": "0.1.0"}
+    assert json.loads(r.stdout) == {"version": _version()}
 
 
 def test_bundle_run_reads_the_root_from_desk_json_and_skips_without_ledger(bundle, tmp_path):

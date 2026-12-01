@@ -17,6 +17,14 @@ MAC = ROOT / "app" / "mac"
 CJK = re.compile(r"[⺀-鿿豈-﫿＀-￯　-〿]")
 
 
+def _version():
+    """The app's version, as Info.plist sets it (tests/test_mac_package.py holds the other copies to it)."""
+    r = subprocess.run(["plutil", "-extract", "CFBundleShortVersionString", "raw", str(MAC / "Info.plist")],
+                       capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    return r.stdout.strip()
+
+
 def test_swift_unit_tests_pass():
     swift = shutil.which("swift")
     if swift is None:
@@ -27,7 +35,7 @@ def test_swift_unit_tests_pass():
 
 
 def _swift_files():
-    skipped = (MAC / ".build", MAC / "build")
+    skipped = (MAC / ".build", MAC / "build", MAC / "dist")
     return [p for p in MAC.rglob("*")
             if p.is_file() and not any(s in p.parents for s in skipped) and " 2." not in p.name]
 
@@ -122,7 +130,7 @@ def _run(desk, env, *args):
 def test_desk_version(desk, tmp_path, fake_root):
     r = _run(desk, _dry_env(tmp_path, fake_root), "--version")
     assert r.returncode == 0
-    assert json.loads(r.stdout) == {"version": "0.1.0"}
+    assert json.loads(r.stdout) == {"version": _version()}
 
 
 @pytest.mark.parametrize("missing", ["TWSIG_DESK_HOME", "TWSIG_DESK_ANCHOR", "TWSIG_DESK_PREFS_FILE",

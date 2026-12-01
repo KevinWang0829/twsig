@@ -9,3 +9,4 @@ __pycache__/
 app/mac/.build/
 app/mac/build/
 .DS_Store
+app/mac/dist/

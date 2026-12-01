@@ -36,10 +36,13 @@ public struct SystemProcessRunner: ProcessRunner {
     public var grace: TimeInterval
     /// Seconds to keep waiting for the pipes once the child has ended (a descendant may still hold them).
     public var drainWait: TimeInterval
+    /// The child's whole environment; nil inherits this process's (Config.engineEnvironment).
+    public var environment: [String: String]?
 
-    public init(grace: TimeInterval = 5, drainWait: TimeInterval = 1) {
+    public init(grace: TimeInterval = 5, drainWait: TimeInterval = 1, environment: [String: String]? = nil) {
         self.grace = grace
         self.drainWait = drainWait
+        self.environment = environment
     }
 
     public func run(_ executable: URL, _ arguments: [String], cwd: URL?, timeout: TimeInterval) throws -> ProcessResult {
@@ -47,6 +50,7 @@ public struct SystemProcessRunner: ProcessRunner {
         process.executableURL = executable
         process.arguments = arguments
         process.currentDirectoryURL = cwd
+        if let environment = environment { process.environment = environment }
         let outPipe = Pipe()
         let errPipe = Pipe()
         process.standardOutput = outPipe

@@ -94,3 +94,25 @@ final class EnvironmentTests: XCTestCase {
         XCTAssertEqual(Environment(config: config, runner: runner).prepare { _ in }, ["ImportError"])
     }
 }
+
+final class StandaloneEnvironmentTests: XCTestCase {
+    func testStandalonePrepareOnlyChecks() throws {
+        let root = try makeTempDir()
+        let bundled = try makeTempDir().appendingPathComponent("python/bin/python3")
+        try FileManager.default.createDirectory(at: bundled.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data().write(to: bundled)
+        var config = testConfig(root: root, home: root.appendingPathComponent("home"))
+        config.standalone = true
+        config.python = bundled
+        let runner = FakeRunner()
+        runner.enqueue(status: 1, stderr: "ModuleNotFoundError: pandas")
+        var steps: [EnvStep] = []
+        XCTAssertEqual(Environment(config: config, runner: runner).prepare { steps.append($0) },
+                       ["ModuleNotFoundError: pandas"])
+        XCTAssertEqual(steps, [.check])
+        XCTAssertEqual(runner.calls.map { $0.executable }, [bundled.path])
+        XCTAssertEqual(runner.calls.map { $0.arguments }, [["-c", "import twsig, pandas, numpy"]])
+        runner.enqueue(status: 0)
+        XCTAssertEqual(Environment(config: config, runner: runner).prepare { _ in }, [])
+    }
+}

@@ -1,6 +1,6 @@
 import Foundation
 
-public enum EnvStep: String { case venv, packages, path, check }
+public enum EnvStep: String { case payload, venv, packages, path, check }
 
 public struct Environment {
     public let config: Config
@@ -29,6 +29,13 @@ public struct Environment {
         func fail(_ result: ProcessResult) -> [String] {
             let lines = Engine.lines(result.stderr)
             return lines.isEmpty ? Engine.lines(result.stdout) + ["exit \(result.status)"] : lines
+        }
+
+        // The standalone app carries its Python and packages: there is nothing to make, only the check.
+        if config.standalone {
+            progress(.check)
+            guard let result = importCheck() else { return ["import twsig, pandas, numpy"] }
+            return result.status == 0 ? [] : fail(result)
         }
 
         if !pythonExists {
