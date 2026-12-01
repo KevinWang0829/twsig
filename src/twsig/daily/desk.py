@@ -158,8 +158,14 @@ def day(home) -> "dict | None":
             "ranking": _read_json(folder / "ranking.json")}
 
 
+CHART_SESSIONS = 250      # `series.one`'s window
+CHART_MARGIN = 150        # sessions read before it: the 60-session line's 59 and a margin
+
+
 def series(home, code: str) -> "dict | None":
-    """`code`'s entry of the current list's `series.json`; None without a list or when the file has no such code."""
+    """`code`'s entry of the current list's `series.json`; else, when `code` is a row of the list's `ranking.json`
+    (a list of rows; its stocks are not stored), its series computed now from the listed database as of the list's date
+    (`ranking_series`); None without a list or for any other code."""
     cur = _current(home)
     if cur is None:
         return None
@@ -167,7 +173,37 @@ def series(home, code: str) -> "dict | None":
     rows = doc.get("series") if isinstance(doc, dict) else None
     if not isinstance(rows, dict):
         raise Refused([f"{cur[1] / 'series.json'} cannot be read as chart series"])
-    return rows.get(code)
+    if code in rows:
+        return rows[code]
+    ranking = _read_json(cur[1] / "ranking.json")
+    if not isinstance(ranking, list) or not any(isinstance(r, dict) and r.get("code") == code for r in ranking):
+        return None
+    return ranking_series(code, cur[0]["date"], cur[0].get("provisional") is True)
+
+
+def ranking_series(code: str, date: str, provisional: bool = False) -> "dict | None":
+    """`series.one` of the listed stock `code` on `date`, from the listed database only (`config.TWSE_DB`, never
+    the OTC one), loaded the way the daily run loaded the list of `date` (`asof` that day, `provisional` as the
+    list was) but only `code`'s rows from `CHART_SESSIONS + CHART_MARGIN` sessions before `date` on
+    (`series.slice_panel`; the chart's ratios are those of the full panel). None when the database is missing, cannot
+    be read or is not the listed market's, or the stock never traded by then."""
+    path = Path(config.TWSE_DB)
+    if not path.exists():
+        return None
+    from twsig.daily import series as series_mod     # pandas: only when a chart is asked for
+    try:
+        con = sqlite3.connect(f"{path.resolve().as_uri()}?mode=ro", uri=True)
+        try:
+            row = con.execute("SELECT DISTINCT date FROM px WHERE date<=? ORDER BY date DESC LIMIT 1 OFFSET ?",
+                              (date, CHART_SESSIONS + CHART_MARGIN - 1)).fetchone()
+        finally:
+            con.close()
+        P = series_mod.slice_panel(path, [code], date, None if row is None else row[0], provisional)
+    except (sqlite3.Error, OSError):
+        return None
+    if P is None:
+        return None
+    return series_mod.one(P, code, date)
 
 
 def anchor(home, anchor_path, expect=None) -> dict:

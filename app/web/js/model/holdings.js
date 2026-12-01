@@ -19,6 +19,7 @@
 //   detail(code, series, data, today) -> {chart: {points: [{date, price, line}], marks: [{date, side}], axis: {first, last}},
 //     facts: [Fact]}   axis: the first and last day under the chart's x axis, in the pages' form (R25)
 //     Fact: {title, rows: [[label, value]]}; the caveats about them are on the Help page (model/help.js).
+//   hrefOf(code) -> the address of a stock's detail view (#/holdings/<code>, the code encoded).
 //   takeoverDay(data) -> "YYYY-MM-DD" | null: the first value day (scorecard account.dates[0]); without a scorecard,
 //     the earliest date among the ledger's live lines that carry money (cash, open, buy, set_cash, other).
 import { T } from "../text.js";
@@ -291,6 +292,10 @@ function chartOf(code, series, events, today) {
   // the days under the x axis, as every day on the pages (R25)
   const axis = points.length ? { first: md(points[0].date, today), last: md(points[points.length - 1].date, today) } : { first: "", last: "" };
   return { points, marks, axis };
+}
+
+export function hrefOf(code) {
+  return `#/holdings/${encodeURIComponent(code)}`;
 }
 
 export function detail(code, series, data, today) {

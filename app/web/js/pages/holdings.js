@@ -13,7 +13,7 @@ import { factBlock } from "../ui/facts.js";
 import { get } from "../api.js";
 import { manageDialog } from "./today-dialogs.js";
 import { formDialog } from "./holdings-dialogs.js";
-import { detail as detailOf } from "../model/holdings.js";
+import { detail as detailOf, hrefOf } from "../model/holdings.js";
 import * as R from "../model/reconcile.js";
 import * as E from "../model/events.js";
 import * as A from "../model/actions.js";
@@ -74,7 +74,7 @@ const toRules = guard(async (s, key) => {
 });
 
 function open(code) {
-  location.hash = `#/holdings/${encodeURIComponent(code)}`;
+  location.hash = hrefOf(code);
 }
 
 function chartAction(s) {

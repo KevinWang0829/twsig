@@ -387,6 +387,8 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
 .detail-title { margin-top: var(--space-4); font-size: 18px; }
 /* focused on entry so the keyboard starts here; it is not a control, so it has no outline */
 .detail-title:focus { outline: none; }
+/* 加到點子 under the title, where the row offers it */
+.detail-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-4); }
 .holdings h3, .candidates h3 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-8) 0 var(--space-3); }
 .caveats { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-3); }
 .caveats .note { margin-top: 0; word-break: normal; }

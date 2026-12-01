@@ -390,24 +390,53 @@ def _git(*args):
     return subprocess.run(["git", *args], cwd=config.ROOT, capture_output=True, text=True, check=True).stdout
 
 
+def _has(sha):
+    import subprocess
+    try:
+        _git("cat-file", "-e", sha + "^{commit}")
+        return True
+    except (OSError, subprocess.CalledProcessError):
+        return False
+
+
+def _ancestor(sha):
+    """True when `sha` is HEAD or one of its ancestors."""
+    import subprocess
+    return _has(sha) and subprocess.run(["git", "merge-base", "--is-ancestor", sha, "HEAD"], cwd=config.ROOT,
+                                        capture_output=True).returncode == 0
+
+
+def _later(base, tip):
+    out = _git("log", "--format=%H", f"{base}..{tip}", "--", *report.COMPUTATION_FILES)
+    return tuple(reversed(out.split()))
+
+
 def test_change_log_names_every_later_commit_to_the_computation_files():
     import subprocess
     try:
         _git("rev-parse", "--is-inside-work-tree")
-        _git("cat-file", "-e", report.CHANGE_LOG_CHECKED_COMMIT + "^{commit}")
     except (OSError, subprocess.CalledProcessError):
-        pytest.skip("not a git checkout holding the result's commit")
+        pytest.skip("not a git checkout")
     for f in report.COMPUTATION_FILES:
         assert (config.ROOT / f).exists(), f
-    out = _git("log", "--format=%H", f"{report.CHANGE_LOG_CHECKED_COMMIT}..HEAD", "--", *report.COMPUTATION_FILES)
-    later = tuple(reversed(out.split()))
-    assert later == tuple(sha for sha, _ in report.CHANGED_AFTER_RESULT), \
-        "a computation file changed: add the commit to CHANGED_AFTER_RESULT with what it changed, and rerun the backtest"
+    earlier = tuple(sha for sha, _ in report.CHANGED_AFTER_RESULT)
+    public = tuple(sha for sha, _ in report.CHANGED_AFTER_PUBLIC_START)
+    message = "a computation file changed: add the commit to the change log with what it changed, and rerun the backtest"
+    if _ancestor(report.CHANGE_LOG_CHECKED_COMMIT):            # the earlier history: the result's own commit is below HEAD
+        assert _later(report.CHANGE_LOG_CHECKED_COMMIT, "HEAD") == earlier, message
+    elif _ancestor(report.PUBLIC_START):                        # the public history, which starts at one commit
+        assert _later(report.PUBLIC_START, "HEAD") == public, message
+        if _has(report.CHANGE_LOG_CHECKED_COMMIT) and _has(report.EARLIER_TIP):   # both histories are here: check the join
+            assert _later(report.CHANGE_LOG_CHECKED_COMMIT, report.EARLIER_TIP) == earlier, message
+            assert _git("diff", "--name-only", report.EARLIER_TIP, report.PUBLIC_START, "--",
+                        *report.COMPUTATION_FILES) == "", "the computation files differ where the public history starts"
+    else:
+        pytest.skip("this checkout holds neither the result's commit nor the start of the public history")
     r = make()
     r["commit"] = report.CHANGE_LOG_CHECKED_COMMIT
     text = report.render(r)
     log = text[text.index("## 變更紀錄"):]
-    assert all(f"`{sha[:7]}`" in log for sha in later)
+    assert all(f"`{sha[:7]}`" in log for sha in (*earlier, *public))
 
 
 def test_change_log_for_another_result_says_it_must_be_reviewed():

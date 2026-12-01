@@ -66,12 +66,16 @@ def _dry_env(tmp_path):
     return env
 
 
-def test_bundle_has_its_three_files(bundle):
+def test_bundle_has_its_four_files(bundle):
     contents = bundle / "Contents"
     assert (contents / "MacOS" / "Desk").is_file()
     assert os.access(contents / "MacOS" / "Desk", os.X_OK)
     assert (contents / "Info.plist").is_file()
     assert (contents / "Resources" / "desk.json").is_file()
+    # the icon is the repository's own file (made by app/mac/tools/make-icon.sh), copied as it is
+    icon = contents / "Resources" / "AppIcon.icns"
+    assert icon.read_bytes()[:4] == b"icns"
+    assert icon.read_bytes() == (ROOT / "app" / "mac" / "AppIcon.icns").read_bytes()
 
 
 def test_info_plist_is_valid_and_names_the_app(bundle):
@@ -85,6 +89,7 @@ def test_info_plist_is_valid_and_names_the_app(bundle):
     assert info["CFBundleName"] == info["CFBundleDisplayName"] == "股票提醒"
     assert info["CFBundleIdentifier"] == "local.twsig.desk"
     assert info["CFBundleExecutable"] == "Desk"
+    assert info["CFBundleIconFile"] == "AppIcon"
     assert info["CFBundlePackageType"] == "APPL"
     assert info["CFBundleShortVersionString"] == "0.1.0"
     assert info["CFBundleVersion"] == "1"

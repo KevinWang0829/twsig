@@ -27,6 +27,7 @@ app="$tmp/$name"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin/Desk" "$app/Contents/MacOS/Desk"
 cp "$mac/Info.plist" "$app/Contents/Info.plist"
+cp "$mac/AppIcon.icns" "$app/Contents/Resources/AppIcon.icns"
 /usr/bin/python3 -I -c 'import json, sys; open(sys.argv[2], "w", encoding="utf-8").write(json.dumps({"root": sys.argv[1]}, ensure_ascii=False) + "\n")' \
     "$repo" "$app/Contents/Resources/desk.json"
 plutil -lint "$app/Contents/Info.plist" >/dev/null

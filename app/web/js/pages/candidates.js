@@ -2,13 +2,14 @@
 // draw (pages/candidate-rows.js, the same rows and writes as the Today page), the user's own holdings placed in the
 // revenue ranking and the ranking (its first rows, all on request). Any stock can be
 // added to the ideas (pages/ideas-dialogs.js, the code filled in). DOM only: every word and number comes from the
-// model or text.js. The page has no primary button: it ranks and never recommends. A candidate's name opens its
-// detail view (#/candidates/<code>): its chart, its own row as figures and, for a 買回 candidate, the sold stock's facts.
+// model or text.js. The page has no primary button: it ranks and never recommends. A candidate's or a ranking stock's
+// name opens its detail view (#/candidates/<code>): its chart, its own row as figures, for a 買回 candidate the sold
+// stock's facts, and 加到點子 when its row offers it. A holding's name in 我的持股在排名裡 opens #/holdings/<code>.
 import { T } from "../text.js";
 import { h } from "../ui/dom.js";
 import { icon } from "../ui/icon.js";
 import { guard, problemLine } from "../ui/dialog.js";
-import { stock, stockLabel } from "../ui/stock.js";
+import { stockLink, stockLabel } from "../ui/stock.js";
 import { rowActions, focusBack as focusOn } from "../ui/row-actions.js";
 import { longList } from "../ui/long-list.js";
 import { draw as drawChart } from "../ui/chart.js";
@@ -16,15 +17,15 @@ import { factBlock, figures } from "../ui/facts.js";
 import { get } from "../api.js";
 import * as CR from "./candidate-rows.js";
 import { openIdeaDialog } from "./ideas-dialogs.js";
-import { cut } from "../model/candidates.js";
-import { detail as stockDetail } from "../model/holdings.js";
+import { cut, hrefOf } from "../model/candidates.js";
+import { detail as stockDetail, hrefOf as holdingHref } from "../model/holdings.js";
 
 const C = T.candidates;
 
 // The page's root, app and view model, kept from the last render; `all`: the whole ranking is shown (kept across
-// re-reads); the chart's redrawing (stopped before every draw) and the code of the detail drawn last (focus goes back
-// to its link when the list is drawn again).
-const page = { root: null, app: null, vm: null, all: false, stopChart: null, lastDetail: null };
+// re-reads); the chart's redrawing (stopped before every draw), the code of the detail drawn last and the key of the
+// link that opened it (focus goes back to that link when the list is drawn again).
+const page = { root: null, app: null, vm: null, all: false, stopChart: null, lastDetail: null, openedBy: null };
 
 function cell(text, cls) {
   return h("div", cls ? { class: cls } : null, text);
@@ -107,7 +108,8 @@ function mineSection(vm) {
   return [
     h("h2", null, C.section.mine),
     head("mine", [[""], [C.head.place, "num"], [C.head.ratio, "num"], [C.head.rank, "num"]]),
-    vm.mine.map((m) => h("div", { class: "row mine" }, stock(m), cell(m.place, "num"), cell(m.ratio, "num"), cell(m.rank, "num"))),
+    vm.mine.map((m) => h("div", { class: "row mine" },
+      stockLink(m, holdingHref(m.code), `holding:${m.code}`), cell(m.place, "num"), cell(m.ratio, "num"), cell(m.rank, "num"))),
   ];
 }
 
@@ -116,7 +118,7 @@ function mineSection(vm) {
 function rankingRow(r) {
   return h("div", { class: "row rank", "data-row": `rank:${r.code}` },
     cell(r.place, "num secondary"),
-    h("div", { class: "stock-cell" }, stock(r), r.marks ? h("span", { class: "mark" }, r.marks) : null),
+    h("div", { class: "stock-cell" }, stockLink(r, hrefOf(r.code), `detail:rank:${r.code}`), r.marks ? h("span", { class: "mark" }, r.marks) : null),
     cell(r.ratio, "num"),
     cell(r.rank, "num"),
     cell(r.close, "num c-close"),
@@ -138,17 +140,33 @@ function rankingSection(vm) {
   ];
 }
 
-// ---- the detail view of a candidate
+// ---- the detail view of a candidate or a ranking stock
 
 function back() {
   return h("a", { class: "back", href: "#/candidates", "data-key": "back" }, h("span", { class: "back-icon" }, icon("chevron-right")), C.back);
 }
 
+// 加到點子 on the detail view: the row's dialog; afterwards focus goes back to the button, or to the title when the
+// re-read no longer offers it.
+const detailIdea = guard(async (code) => {
+  await openIdeaDialog(page.app, { code, data: page.vm.data });
+  const shown = (key) => page.root && [...page.root.querySelectorAll("[data-key]")]
+    .find((e) => e.dataset.key === key && e.getClientRects().length > 0);
+  const target = shown("detail-idea") || shown("detail-title");
+  if (target) target.focus();
+});
+
 function detailView(vm) {
   const d = vm.detail;
   const title = h("h2", { class: "detail-title", tabindex: "-1", "data-key": "detail-title" }, stockLabel(d));
+  const idea = d.canAddIdea
+    ? h("div", { class: "detail-actions" }, h("button", {
+      type: "button", class: "btn-neutral", "data-key": "detail-idea", "aria-label": T.act.on(C.addIdea, stockLabel(d)),
+      onclick: () => detailIdea(d.code),
+    }, C.addIdea))
+    : null;
   const chart = h("div", { class: "chart" });
-  page.root.append(h("div", { class: "candidates detail" }, back(), title, chart, figures(d.summary), d.facts.map(factBlock)));
+  page.root.append(h("div", { class: "candidates detail" }, back(), title, idea, chart, figures(d.summary), d.facts.map(factBlock)));
   if (document.activeElement === document.body || !document.activeElement) title.focus();
   page.lastDetail = d.code;
   loadChart(d, chart, vm.data);
@@ -163,11 +181,20 @@ async function loadChart(d, place, data) {
   page.stopChart = drawChart(place, chartVm, T.holdings.chartLabel(stockLabel(d)));
 }
 
-// Back from a detail view (the back link or the browser's Back): focus goes to that stock's link in the list, or to
-// the page heading when it is not shown.
-function focusFromDetail(code) {
+// Back from a detail view (the back link or the browser's Back): focus goes to the link that opened it (the ranking
+// keeps the whole list when it was shown, page.all), else that stock's first link, or the page heading when none is
+// shown.
+function focusFromDetail(code, openedBy) {
   if (document.activeElement !== document.body && document.activeElement) return;
-  focusBack(`detail:${code}`);
+  const shown = (key) => [...page.root.querySelectorAll("[data-key]")].some((e) => e.dataset.key === key && e.getClientRects().length > 0);
+  const keys = [`detail:${code}`, `detail:rank:${code}`];
+  focusBack(keys.includes(openedBy) && shown(openedBy) ? openedBy : keys.find(shown) || null);
+}
+
+// The key of the stock link last followed, so focus can come back to that very link (a code may be on both lists).
+function noteLink(event) {
+  const link = event.target instanceof Element ? event.target.closest("a.stock-link") : null;
+  if (link) page.openedBy = link.dataset.key;
 }
 
 export function render(root, vm, app) {
@@ -184,7 +211,11 @@ export function render(root, vm, app) {
   // a detail asked for a code that is not a candidate of this list: the address follows the page
   if (vm.asked !== null) location.replace("#/candidates");
   const from = page.lastDetail;
+  const openedBy = page.openedBy;
   page.lastDetail = null;
-  root.append(h("div", { class: "candidates" }, candidatesSection(vm), mineSection(vm), rankingSection(vm)));
-  if (from) focusFromDetail(from);
+  page.openedBy = null;
+  const list = h("div", { class: "candidates" }, candidatesSection(vm), mineSection(vm), rankingSection(vm));
+  list.addEventListener("click", noteLink);
+  root.append(list);
+  if (from) focusFromDetail(from, openedBy);
 }

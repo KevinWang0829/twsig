@@ -53,11 +53,19 @@ CHANGED_AFTER_RESULT = (
      "資料庫結構（`db.py`）多了兩張表 `holiday` 和 `px_extra`（休市日與其他證券的收盤價）；"
      "既有的表和欄位都沒有改，回測不讀這兩張表，沒有重新跑回測"),
 )
+# The public history of this repository starts at one commit, PUBLIC_START, whose files under src/ are byte for
+# byte those of EARLIER_TIP, the last commit of the earlier history (kept privately). The commits listed above are
+# in that earlier history. CHANGED_AFTER_PUBLIC_START continues the same list for the public history: every commit
+# after PUBLIC_START that touched COMPUTATION_FILES, oldest first, with what it changed. The test checks whichever
+# history the checkout holds (and, where both are present, that the computation files did not change at the join).
+EARLIER_TIP = "d2ca8073b6c493c622b2cbda58464500a41210c5"
+PUBLIC_START = "1bdcf575b4740cc71b34631d6786b65618d30172"
+CHANGED_AFTER_PUBLIC_START = ()
 CHANGE_LOG = (
     "登記檔 `registrations/完整回測登記.md` 自己的「變更紀錄」，列出了第一次登記之後補上的釐清"
     "（標「裁定（登記時補充）」的各項）。這些都是在任何回測計算之前寫的，沒有改動任何已同意的數字或門檻。",
     "結果算出之後，登記的規則沒有改過。計算結果的程式整理過幾次，沒有改動任何計算，逐次列在下面：",
-    *(f"  - `{sha[:7]}`：{what}。" for sha, what in CHANGED_AFTER_RESULT),
+    *(f"  - `{sha[:7]}`：{what}。" for sha, what in (*CHANGED_AFTER_RESULT, *CHANGED_AFTER_PUBLIC_START)),
     "最主要的整理是把 60 日平均和買回條件放到同一個地方，讓回測、每日狀態和先前的波段檢驗共用。"
     "在 `94c99ea` 之後、以及在最後一次整理 `e2fcc92` 之後，都用 `python -m twsig backtest`"
     "（後者經由 `python -m twsig research`）重新算過完整回測，和已 commit 的結果檔逐項相同；結果檔沒有被改寫。"

@@ -7,8 +7,12 @@ current market only (the market the daily state reports; no `join`). Values are 
 """
 from __future__ import annotations
 
+import sqlite3
+from pathlib import Path
+
 import numpy as np
 
+from twsig import panel as panel_mod
 from twsig.panel import Panel
 from twsig.signals import exitline
 
@@ -44,3 +48,58 @@ def bundle(panels: dict, codes: dict, date: str) -> dict:
         if s is not None:
             out[code] = s
     return {"date": date, "series": out}
+
+
+# ---- the series of one listed stock on demand (GET /api/series for a ranking stock)
+#
+# `panel._build` (unchanged) runs on an in-memory copy of the few rows it needs: the tables it reads, with the listed
+# database's own CREATE TABLE text. A table it reads that is not copied is "no such table", never an empty frame.
+PER_CODE = ("px", "actions", "margin", "dt")     # by code and by date (since .. date)
+BY_CODE = ("rev",)                                # by code (no date column)
+BY_DATE = ("idx", "margin_mkt")                   # market tables: by date
+WHOLE = ("meta",)                                 # db.market, db.complete_through
+COPIED = PER_CODE + BY_CODE + BY_DATE + WHOLE
+
+
+def slice_panel(db_path, codes, date: str, since: "str | None", provisional: bool = False) -> "Panel | None":
+    """`panel._build` on the rows of `codes` dated `since` .. `date` (None: from the start) of the listed database
+    `db_path`, attached read-only and copied into an in-memory database; None when that database is not the listed
+    market's (the OTC database is never built here). `px` also gets, for every session of the range, one row of the
+    smallest code traded that day, so the panel's dates are every session (also those `codes` did not trade); those
+    carrier stocks are not meant to be read.
+
+    The adjusted series of a slice starts afresh at `since`, so only its ratios are meaningful; `one` shows only
+    ratios (`adj x close / adj[last]`, and the 60-session mean scaled the same way), and they equal the full panel's
+    wherever the previous close is known. The one known difference: a stock with no trade from before `since` until
+    some day inside the slice has None points until that first trade, where the full panel carries its earlier value
+    (tests/test_daily_series_ondemand.py)."""
+    codes = sorted({str(c) for c in codes})
+    marks = ",".join("?" * len(codes))
+    lo = since or "0000-00-00"
+    con = sqlite3.connect(":memory:", uri=True)
+    try:
+        con.execute("ATTACH DATABASE ? AS src", (Path(db_path).resolve().as_uri() + "?mode=ro",))
+        if con.execute("SELECT value FROM src.meta WHERE key='market'").fetchone() != ("twse",):
+            return None
+        for name in COPIED:
+            ddl = con.execute("SELECT sql FROM src.sqlite_master WHERE type='table' AND name=?", (name,)).fetchone()
+            if ddl is None:
+                raise sqlite3.OperationalError(f"no such table: {name}")
+            con.execute(ddl[0])
+        con.execute(f"INSERT INTO main.px SELECT * FROM src.px WHERE date>=? AND date<=? AND (code IN ({marks}) "
+                    "OR (date, code) IN (SELECT date, MIN(code) FROM src.px WHERE date>=? AND date<=? GROUP BY date))",
+                    (lo, date, *codes, lo, date))
+        for name in PER_CODE[1:]:
+            con.execute(f"INSERT INTO main.{name} SELECT * FROM src.{name} WHERE date>=? AND date<=? "
+                        f"AND code IN ({marks})", (lo, date, *codes))
+        for name in BY_CODE:
+            con.execute(f"INSERT INTO main.{name} SELECT * FROM src.{name} WHERE code IN ({marks})", codes)
+        for name in BY_DATE:
+            con.execute(f"INSERT INTO main.{name} SELECT * FROM src.{name} WHERE date>=? AND date<=?", (lo, date))
+        for name in WHOLE:
+            con.execute(f"INSERT INTO main.{name} SELECT * FROM src.{name}")
+        con.commit()
+        con.execute("DETACH DATABASE src")
+        return panel_mod._build(con, date, provisional)
+    finally:
+        con.close()

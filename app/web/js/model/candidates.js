@@ -15,10 +15,12 @@
 //   cut(rows, all) -> {rows, toggle}: the first TOP rows unless `all`; toggle: the button's label, "" when the
 //     ranking is not longer than TOP.
 //   build also gives asked: the code in the address (#/candidates/<code>) or null, and detail: null unless asked is
-//     one of the list's candidates, then {code, name, named, summary: [[label, value]], facts: [Fact]}: summary is
-//     the candidate's own row; facts are what model/holdings.js detail gives for the code (the day's state: a 買回
-//     candidate is a sold stock and has its blocks, a 新候選 has none). The chart is that detail's chart too.
-//   hrefOf(code) -> the address of a candidate's detail view.
+//     one of the list's candidates or a code of the ranking, then {code, name, named, summary: [[label, value]],
+//     facts: [Fact], canAddIdea}: summary is the candidate's own row (a code on both lists keeps it), else the
+//     ranking's row under the ranking's column heads; facts are what model/holdings.js detail gives for the code (the
+//     day's state: a 買回 candidate is a sold stock and has its blocks, a 新候選 or a ranking stock normally none);
+//     canAddIdea: the code has no live idea (the rows offer 加到點子 then). The chart is that detail's chart too.
+//   hrefOf(code) -> the address of a candidate's or a ranking stock's detail view.
 import { T } from "../text.js";
 import { DASH, money, price, fixed2, signed } from "../format.js";
 import { tickOf } from "./actions.js";
@@ -195,14 +197,31 @@ export function hrefOf(code) {
   return `#/candidates/${encodeURIComponent(code)}`;
 }
 
-// The detail of a candidate asked for in the address, or null when it is not one of the list's candidates.
-function detailOf(code, cands, data, today) {
-  const c = typeof code === "string" ? cands.find((x) => x.code === code) : null;
-  if (!c) return null;
+function candidateSummary(c) {
   const H = W.candidateHead;
   const summary = [[C.summary.kind, c.kindLabel], [H.close, c.close], [H.rank, c.rank], [H.distance, c.distance], [H.level, c.level]];
   if (c.state !== "") summary.push([C.summary.state, c.state]);
-  return { code: c.code, name: c.name, named: c.named, summary, facts: stockDetail(c.code, null, data, today).facts };
+  return summary;
+}
+
+function rankingSummary(r, total) {
+  const H = C.head;
+  return [[H.place, C.place(r.place, total)], [H.ratio, r.ratio], [H.rank, r.rank], [H.close, r.close], [H.distance, r.distance]];
+}
+
+// The detail of a stock asked for in the address: a candidate's, else a ranking stock's; null when it is neither.
+function detailOf(code, cands, rows, liveIdeas, data, today) {
+  if (typeof code !== "string") return null;
+  const c = cands.find((x) => x.code === code);
+  const r = c ? null : rows.find((x) => x.code === code);
+  const s = c || r;
+  if (!s) return null;
+  return {
+    code: s.code, name: s.name, named: s.named,
+    summary: c ? candidateSummary(c) : rankingSummary(r, rows.length),
+    facts: stockDetail(s.code, null, data, today).facts,
+    canAddIdea: !liveIdeas.includes(s.code),
+  };
 }
 
 export function build(data, ctx) {
@@ -211,16 +230,18 @@ export function build(data, ctx) {
   const day = obj(data["/api/day"]);
   const ranking = rankingOf(day);
   const slots = slotsOf(view, ranking);
+  const rows = rankingRows(data, view, ranking);
+  const liveIdeas = liveIdeasOf(data);
   return {
     slots,
     places: placesOf(view, slots),
     candidates: slots.candidates,
     noCandidates: slots.candidates.length ? "" : T.noCandidates,
     mine: mineOf(data, ranking),
-    ranking: rankingRows(data, view, ranking),
-    liveIdeas: liveIdeasOf(data),
+    ranking: rows,
+    liveIdeas,
     asked: ctx && typeof ctx.code === "string" ? ctx.code : null,
-    detail: detailOf(ctx && ctx.code, slots.candidates, data, ctx ? ctx.today : undefined),
+    detail: detailOf(ctx && ctx.code, slots.candidates, rows, liveIdeas, data, ctx ? ctx.today : undefined),
     data,
   };
 }

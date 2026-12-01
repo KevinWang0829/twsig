@@ -10,6 +10,8 @@
 	<string>local.twsig.desk</string>
 	<key>CFBundleExecutable</key>
 	<string>Desk</string>
+	<key>CFBundleIconFile</key>
+	<string>AppIcon</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

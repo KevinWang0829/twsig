@@ -5,6 +5,7 @@ import * as candidates from "../web/js/model/candidates.js";
 import * as today from "../web/js/model/today.js";
 import { nameOf } from "../web/js/model/names.js";
 import * as holdings from "../web/js/model/holdings.js";
+import { T } from "../web/js/text.js";
 
 const { build, endpoints, cut, TOP } = candidates;
 const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8"));
@@ -309,13 +310,65 @@ test("detail of a buy-back candidate: no state word when it has none; the sold s
   scan(d);
 });
 
-test("detail: a code that is not one of today's candidates opens nothing, but is still asked", () => {
-  for (const code of ["9999", "1103", "1102", "", "__proto__"]) {
+test("detail: a code neither a candidate nor in the ranking opens nothing, but is still asked", () => {
+  for (const code of ["9999", "1103", "1102", "", "__proto__", "constructor"]) {
     const vm = vmAt("week", code);
     assert.equal(vm.detail, null, code);
     assert.equal(vm.asked, code);
   }
-  assert.equal(vmAt("quiet", "2301").detail, null);
+  assert.equal(vmAt("nodata", "2301"), null);                     // no list: no page at all
+});
+
+test("detail of a ranking stock: its ranking row under the ranking's column heads", () => {
+  const d = vmAt("week", "2304").detail;
+  assert.deepEqual([d.code, d.name, d.named, d.canAddIdea], ["2304", "台光", true, true]);
+  assert.deepEqual(d.summary, [
+    ["名次", "第 1 名／共 8 檔"], ["營收÷前12月最高", "1.06"], ["營收百分位", "100"], ["收盤", "46.25"], ["離季線", "−0.9%"],
+  ]);
+  assert.deepEqual(d.facts, []);
+  const last = vmAt("week", "2402").detail;
+  assert.deepEqual(last.summary[0], ["名次", "第 8 名／共 8 檔"]);
+  const vm = vmAt("week", "2304");
+  const row = vm.ranking.find((r) => r.code === "2304");
+  assert.deepEqual(d.summary.slice(1).map(([, v]) => v), [row.ratio, row.rank, row.close, row.distance]);
+  scan(d);
+});
+
+test("detail: the label of each ranking figure is the ranking's own column head", () => {
+  const H = vmAt("week", "2304").detail.summary.map(([k]) => k);
+  const C = T.candidates.head;
+  assert.deepEqual(H, [C.place, C.ratio, C.rank, C.close, C.distance]);
+});
+
+test("detail: a candidate that is also in the ranking keeps the candidate's summary", () => {
+  const vm = vmAt("week", "2301");
+  assert.ok(vm.ranking.some((r) => r.code === "2301") && vm.candidates.some((c) => c.code === "2301"));
+  assert.equal(vm.detail.summary[0][0], "種類");
+  assert.ok(vm.detail.canAddIdea);
+  const quiet = vmAt("quiet", "2301");                            // in the ranking only on that list
+  assert.ok(!quiet.candidates.some((c) => c.code === "2301"));
+  assert.equal(quiet.detail.summary[0][0], "名次");
+});
+
+test("detail: 加到點子 only when the code has no live idea, as the rows offer it", () => {
+  const vm = vmAt("full", "2303");
+  assert.ok(vm.liveIdeas.includes("2303"));
+  assert.equal(vm.detail.canAddIdea, false);
+  assert.equal(vm.ranking.find((r) => r.code === "2303").canAddIdea, false);
+  assert.equal(vmAt("full", "2304").detail.canAddIdea, true);
+});
+
+test("detail: a held ranking stock has the holdings detail's facts", () => {
+  const f = fixture("full");
+  const d = vmAt("full", "1101").detail;
+  assert.equal(d.summary[0][0], "名次");
+  assert.deepEqual(d.facts, holdings.detail("1101", null, f, f.today).facts);
+  assert.ok(d.facts.length > 0);
+});
+
+test("a holding's address is #/holdings/<code>, the code encoded", () => {
+  assert.equal(holdings.hrefOf("1101"), "#/holdings/1101");
+  assert.equal(holdings.hrefOf("a/b"), "#/holdings/a%2Fb");
 });
 
 test("the chart of a candidate is the holdings detail's chart of its series", () => {
