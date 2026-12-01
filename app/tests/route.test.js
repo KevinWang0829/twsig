@@ -94,7 +94,7 @@ test("what the main area of Today shows: the setup, the page, or a way to make t
   const { mainOf } = await import("../web/js/route.js");
   assert.equal(mainOf({ needed: true, route: "today", view: null, viewRefused: false, running: false }), "setup");
   assert.equal(mainOf({ needed: false, route: "today", view: { items: [] }, viewRefused: false, running: false }), "page");
-  // the ledger is written, no list exists and no run is going: one line and 算出清單
+  // the ledger is written, no list exists and no run is going: one line and 產生清單
   assert.equal(mainOf({ needed: false, route: "today", view: null, viewRefused: false, running: false }), "make");
   // a run is going: the line, and the run is waited for
   assert.equal(mainOf({ needed: false, route: "today", view: null, viewRefused: false, running: true }), "wait");
@@ -168,8 +168,8 @@ test("the server's today for a dialog: a date, or the reopen or offline line", a
   assert.deepEqual(todayOf({ ok: true, status: 200, data: { today: "2008-05-14", needed: false } }), { today: "2008-05-14" });
   assert.deepEqual(todayOf({ ok: false, status: 403, data: null, problems: ["not authorised"], unauthorised: true }),
     { today: null, reopen: true, lines: [] });
-  assert.deepEqual(todayOf({ ok: false, status: 0, data: null, problems: ["連不上本機伺服器"], offline: true }),
-    { today: null, reopen: false, lines: ["連不上本機伺服器"] });
+  assert.deepEqual(todayOf({ ok: false, status: 0, data: null, problems: ["無法連線至本機伺服器"], offline: true }),
+    { today: null, reopen: false, lines: ["無法連線至本機伺服器"] });
   assert.deepEqual(todayOf({ ok: false, status: 500, data: null, problems: ["internal error: OSError"] }),
     { today: null, reopen: false, lines: ["internal error: OSError"] });
   assert.deepEqual(todayOf({ ok: true, status: 200, data: { needed: false } }),

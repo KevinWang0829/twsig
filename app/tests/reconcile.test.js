@@ -33,8 +33,8 @@ test("set cash: the book's cash is shown and the broker's figure is sent", () =>
   const { events } = built(form, { cash: "1,000,000" });
   assert.deepEqual(events, [{ type: "set_cash", date: "2008-01-02", cash: 1000000, note: "對帳" }]);
   events.forEach(sameShape);
-  assert.deepEqual(built(form, { cash: "" }).errors, { cash: "要填數字" });
-  assert.deepEqual(built(form, { cash: "−5" }).errors, { cash: "不能是負數" });
+  assert.deepEqual(built(form, { cash: "" }).errors, { cash: "請輸入數字" });
+  assert.deepEqual(built(form, { cash: "−5" }).errors, { cash: "不可為負數" });
   assert.deepEqual(built(form, { cash: "0" }).events[0].cash, 0);
 });
 
@@ -45,7 +45,7 @@ test("deposit and withdrawal: a withdrawal is negative and larger than the cash 
   deposit.forEach(sameShape);
   const out = built(form, { amount: "99,999,999", direction: "out", note: "換車" }).events;
   assert.deepEqual(out, [{ type: "cash", date: "2008-01-02", amount: -99999999, note: "換車" }]);
-  assert.deepEqual(built(form, { amount: "0", direction: "in" }).errors, { amount: "要大於 0" });
+  assert.deepEqual(built(form, { amount: "0", direction: "in" }).errors, { amount: "須大於 0" });
 });
 
 test("other assets: add one, change a value, remove one", () => {
@@ -53,8 +53,8 @@ test("other assets: add one, change a value, remove one", () => {
   assert.deepEqual(add, [{ type: "other", date: "2008-01-02", key: "00646", name: "元大S&P500", shares: null, value: 15500 }]);
   add.forEach(sameShape);
   assert.deepEqual(built(R.other(week, ctx), {}).events, []);
-  assert.deepEqual(built(R.other(week, ctx), { key: "00646", name: "x" }).errors, { value: "要填股數或金額" });
-  assert.deepEqual(built(R.other(week, ctx), { name: "x", value: "1" }).errors, { key: "要填代號" });
+  assert.deepEqual(built(R.other(week, ctx), { key: "00646", name: "x" }).errors, { value: "請輸入股數或金額" });
+  assert.deepEqual(built(R.other(week, ctx), { name: "x", value: "1" }).errors, { key: "請輸入代號" });
 
   const first = fixture("first");
   const form = R.other(first, { today: first.today });
@@ -65,7 +65,7 @@ test("other assets: add one, change a value, remove one", () => {
     [{ type: "other", date: "2008-05-13", key: "00679B", name: "元大美債20年", shares: null, value: 70000 }]);
   assert.deepEqual(built(form, { "remove:00679B": true }).events,
     [{ type: "other", date: "2008-05-13", key: "00679B", name: "元大美債20年", shares: null, value: null }]);
-  assert.deepEqual(built(form, { "shares:00679B": "" }).errors, { "value:00679B": "要填股數或金額" });
+  assert.deepEqual(built(form, { "shares:00679B": "" }).errors, { "value:00679B": "請輸入股數或金額" });
 });
 
 test("a trade of my own: a buy, and a sale of a stock the book holds", () => {
@@ -86,16 +86,16 @@ test("a trade of my own: a buy, and a sale of a stock the book holds", () => {
 test("a trade of my own: a sale of a code the book does not hold is refused; no date after today", () => {
   const form = R.trade(week, ctx);
   const base = { side: "sell", code: "2330", date: "2008-01-02", shares: "1", price: "1", fee: "0", tax: "0" };
-  assert.deepEqual(form.build({ ...form.initial, ...base }).errors, { code: "帳上沒有這一檔" });
-  assert.deepEqual(form.build({ ...form.initial, ...base, code: "1102" }).errors, { code: "帳上沒有這一檔" });
-  assert.deepEqual(form.build({ ...form.initial, ...base, code: "1103", date: "2008-01-03" }).errors, { date: "不能晚於今天" });
-  assert.deepEqual(form.build({ ...form.initial, ...base, code: "" }).errors, { code: "要填代號" });
-  assert.deepEqual(form.build({ ...form.initial, ...base, code: "11 03" }).errors, { code: "代號只能是英文字母和數字" });
-  assert.deepEqual(form.build({ ...form.initial, ...base, side: "buy", code: "台積電" }).errors, { code: "代號只能是英文字母和數字" });
+  assert.deepEqual(form.build({ ...form.initial, ...base }).errors, { code: "帳上無此股票" });
+  assert.deepEqual(form.build({ ...form.initial, ...base, code: "1102" }).errors, { code: "帳上無此股票" });
+  assert.deepEqual(form.build({ ...form.initial, ...base, code: "1103", date: "2008-01-03" }).errors, { date: "不可晚於今日" });
+  assert.deepEqual(form.build({ ...form.initial, ...base, code: "" }).errors, { code: "請輸入代號" });
+  assert.deepEqual(form.build({ ...form.initial, ...base, code: "11 03" }).errors, { code: "代號僅限英文字母與數字" });
+  assert.deepEqual(form.build({ ...form.initial, ...base, side: "buy", code: "台積電" }).errors, { code: "代號僅限英文字母與數字" });
   // an early date is allowed (no lower bound)
   assert.equal(form.build({ ...form.initial, ...base, code: "1103", date: "1999-01-04" }).events[0].date, "1999-01-04");
   // a missing fee is never taken as 0
-  assert.deepEqual(form.build({ ...form.initial, ...base, code: "1103", fee: "" }).errors, { fee: "要填數字" });
+  assert.deepEqual(form.build({ ...form.initial, ...base, code: "1103", fee: "" }).errors, { fee: "請輸入數字" });
 });
 
 test("a corrected share count of one lot is dated today", () => {
@@ -106,7 +106,7 @@ test("a corrected share count of one lot is dated today", () => {
   assert.deepEqual(events, [{ type: "set_shares", date: "2008-01-02", lot: "open-2", shares: 120, note: "對帳" }]);
   events.forEach(sameShape);
   assert.equal(built(form, { shares: "0" }).events[0].shares, 0);
-  assert.deepEqual(built(form, { shares: "1.5" }).errors, { shares: "要是整數" });
+  assert.deepEqual(built(form, { shares: "1.5" }).errors, { shares: "須為整數" });
 });
 
 test("voiding a line: confirmed first, then one void of its seq", () => {
@@ -159,19 +159,19 @@ test("the takeover tool: a holding, cash or another asset as it was on the takeo
   assert.deepEqual(open, [{ type: "open", date: "2007-12-24", lot: "open-1103", code: "1103", shares: 100, cost: 70, buy_date: "2007-09-25" }]);
   open.forEach(sameShape);
   assert.equal(built(form, { kind: "holding", code: "1103", shares: "1", cost: "1", buyDate: "" }).events[0].buy_date, null);
-  assert.deepEqual(built(form, { kind: "holding", code: "1103", shares: "1", cost: "1", buyDate: "2007-12-25" }).errors, { buyDate: "不能晚於接手日" });
-  assert.deepEqual(built(form, { kind: "holding", code: "台積電", shares: "1", cost: "1" }).errors, { code: "代號只能是英文字母和數字" });
+  assert.deepEqual(built(form, { kind: "holding", code: "1103", shares: "1", cost: "1", buyDate: "2007-12-25" }).errors, { buyDate: "不可晚於接手日" });
+  assert.deepEqual(built(form, { kind: "holding", code: "台積電", shares: "1", cost: "1" }).errors, { code: "代號僅限英文字母與數字" });
 
   const add = built(form, { kind: "cash", amount: "20,000", direction: "add", note: "" }).events;
-  assert.deepEqual(add, [{ type: "cash", date: "2007-12-24", amount: 20000, note: "補上接手時的現金" }]);
+  assert.deepEqual(add, [{ type: "cash", date: "2007-12-24", amount: 20000, note: "補記接手時的現金" }]);
   add.forEach(sameShape);
   assert.deepEqual(built(form, { kind: "cash", amount: "500", direction: "remove", note: "" }).events,
-    [{ type: "cash", date: "2007-12-24", amount: -500, note: "扣掉接手時的現金" }]);
+    [{ type: "cash", date: "2007-12-24", amount: -500, note: "扣除接手時的現金" }]);
 
   const other = built(form, { kind: "other", key: "00713", name: "元大高息低波", shares: "", value: "30000" }).events;
   assert.deepEqual(other, [{ type: "other", date: "2007-12-24", key: "00713", name: "元大高息低波", shares: null, value: 30000 }]);
   other.forEach(sameShape);
-  assert.deepEqual(built(form, { kind: "other", key: "00713" }).errors, { value: "要填股數或金額" });
+  assert.deepEqual(built(form, { kind: "other", key: "00713" }).errors, { value: "請輸入股數或金額" });
 
   const setup = fixture("setup");
   assert.equal(R.takeover(setup, { today: setup.today }).takeover, null);
@@ -179,7 +179,7 @@ test("the takeover tool: a holding, cash or another asset as it was on the takeo
 
 test("after a corrected share count, a book that still shows another figure keeps the dialog open with one line", () => {
   const event = { type: "set_shares", date: "2008-01-02", lot: "open-2", shares: 120, note: "對帳" };
-  assert.deepEqual(R.sharesShown([event], week), ["帳上這一筆仍是 100 股"]);
+  assert.deepEqual(R.sharesShown([event], week), ["帳上此筆仍為 100 股"]);
   const after = structuredClone(week);
   after["/api/book"].lots.find((l) => l.lot === "open-2").shares = 120;
   assert.deepEqual(R.sharesShown([event], after), []);
@@ -187,7 +187,7 @@ test("after a corrected share count, a book that still shows another figure keep
   const gone = structuredClone(week);
   gone["/api/book"].lots = gone["/api/book"].lots.filter((l) => l.lot !== "open-2");
   assert.deepEqual(R.sharesShown([{ ...event, shares: 0 }], gone), []);
-  assert.deepEqual(R.sharesShown([event], gone), ["帳上這一筆仍是 0 股"]);
+  assert.deepEqual(R.sharesShown([event], gone), ["帳上此筆仍為 0 股"]);
   // a book that could not be read: nothing is claimed here (the send's own lines say so)
   assert.deepEqual(R.sharesShown([event], { "/api/book": null }), []);
 });
@@ -219,10 +219,10 @@ test("a takeover-day figure a later entry outranks: the dialog says which entry 
   );
   const form = R.takeover(later, ctx);
   const factsOf = (values) => form.factsFor({ ...form.initial, ...values });
-  assert.deepEqual(factsOf({ kind: "cash" }), [["接手日", "2007/12/24"], ["", "現在的現金照 2007/12/30 的對帳"]]);
+  assert.deepEqual(factsOf({ kind: "cash" }), [["接手日", "2007/12/24"], ["", "目前現金以 2007/12/30 的對帳為準"]]);
   assert.deepEqual(factsOf({ kind: "holding" }), [["接手日", "2007/12/24"]]);
   assert.deepEqual(factsOf({ kind: "other", key: "００７１３" }),
-    [["接手日", "2007/12/24"], ["", "現在的元大高息低波照 2007/12/28 的其他資產"]]);
+    [["接手日", "2007/12/24"], ["", "目前元大高息低波以 2007/12/28 的其他資產為準"]]);
   assert.deepEqual(factsOf({ kind: "other", key: "00646" }), [["接手日", "2007/12/24"]]);
   // a voided later entry decides nothing
   later["/api/events"].push({ type: "void", date: "2008-01-02", target: seq + 1, seq: seq + 3, at: "x" });

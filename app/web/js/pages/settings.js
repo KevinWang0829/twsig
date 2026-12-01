@@ -199,7 +199,7 @@ async function toggleSchedule() {
   focusBack(page.root, "schedule:auto");
 }
 
-// 改: one field (the fee dialogs' pattern); a time out of range or unreadable is said under the field. The message is
+// 變更: one field (the fee dialogs' pattern); a time out of range or unreadable is said under the field. The message is
 // made when 儲存 is pressed, from the reply then on screen.
 async function changeTime(row) {
   const table = schedule.table;

@@ -1,37 +1,53 @@
-// The Today page, drawn from model/today.js's view model, and its controls. Two groups: what is to do (the list, the
-// corporate actions to confirm, the free places and their candidates) and what it looks like (the allocation as two
-// bars and its table, the market with its chart, the account against 0050 with its chart). In a window they are one
-// column in reading order; in a wide window (full screen) the second group is a column at the right (app.css).
+// The Today page, drawn from model/today.js's view model, laid out by what matters first. At the top, full width,
+// the account band: the account's value with its gap to 0050 (a link to the Scorecard), the money's make-up as one
+// bar with its key, and the chart of the account against 0050 with the area between the two lines tinted. Under it
+// the main pane in reading order: 今日操作 (the list for the next open, with what it leads to under its rows), 待確認,
+// 候選. In a wide window (1440px and up: WIDE, the same breakpoint as app.css) an inspector stands at the right of
+// the main pane and follows what is selected there: nothing selected, the market; a row of the list, that stock
+// and, when the row can be recorded, the form that records that one trade; a candidate, that stock and its tick. In
+// a window there is no inspector: the market is a strip of four figures at the end of the page, and a click on a row
+// that can be recorded opens the fill dialog for that row alone.
 // A stock's name opens its detail view when it has one (model/links.js). DOM only: every word and number comes
 // from the model or text.js, and every decision about what to send and what to show afterwards is made by
 // model/fills.js and model/actions.js. After any write the page is re-read; a row's state comes only from that.
+// What is selected, and what was typed into the inspector's form, is the page's own state: it is kept across a
+// re-read while the row is still there (model/today.js selectionOf).
 import { T } from "../text.js";
-import { h } from "../ui/dom.js";
-import { guard, problemLine } from "../ui/dialog.js";
+import { h, clear } from "../ui/dom.js";
+import { icon } from "../ui/icon.js";
+import { guard, problemLine, isOpen as dialogOpen } from "../ui/dialog.js";
+import { closeMenu, isMenuOpen } from "../ui/menu.js";
 import { stockMaybeLink, stockLabel } from "../ui/stock.js";
 import { rowActions, focusBack as focusOn } from "../ui/row-actions.js";
-import { draw as drawChart, shareBar } from "../ui/chart.js";
+import { draw as drawChart, shareBar, axisLabels } from "../ui/chart.js";
+import { figures } from "../ui/facts.js";
 import { get } from "../api.js";
-import { fixed2, money } from "../format.js";
-import { fillDialog, manageDialog, ackDialog } from "./today-dialogs.js";
+import { fillDialog, fillField, manageDialog, ackDialog } from "./today-dialogs.js";
 import * as CR from "./candidate-rows.js";
 import * as E from "../model/events.js";
 import * as fills from "../model/fills.js";
 import * as A from "../model/actions.js";
-import { marketChart } from "../model/today.js";
+import { marketChart, selectionOf, inspect } from "../model/today.js";
+import { detail as stockDetail } from "../model/holdings.js";
 import { linker } from "../model/links.js";
 
 const W = T.today;
-
-// The page's root and app, kept from the last render: a control redrawn by a re-read is found again by its key.
-// href: where a stock's name leads (model/links.js), of the vm drawn last.
-// stop: the charts' redrawing (stopped before every draw).
-const page = { root: null, app: null, href: () => null, stop: [] };
 const S = T.scorecard;
+// The width from which the inspector stands beside the main pane: the same breakpoint as app.css.
+const WIDE = "(min-width: 1440px)";
 
-function heading(text) {
-  return h("h2", null, text);
-}
+// The page's root and app and the vm drawn last, kept from the last render: a control redrawn by a re-read is found
+// again by its key.
+// el: the page's own element; aside: the inspector (null in a window); wide: which of the two layouts is drawn.
+// href: where a stock's name leads (model/links.js), of the vm drawn last.
+// stop / inspStop: the redrawing of the page's and of the inspector's charts (stopped before each is drawn again).
+// sel: what is selected ("list:<id>", "cand:<code>" or null).
+// form: the inspector's own state for that selection: {key, typed: {field: text} | null, errors, lines, busy}.
+// market: the read of GET /api/market of this render; series: the reads of GET /api/series of this render, by code.
+const page = {
+  root: null, app: null, vm: null, el: null, aside: null, wide: false, href: () => null, stop: [], inspStop: [],
+  sel: null, form: null, market: null, series: new Map(), watching: false,
+};
 
 function cell(text, cls) {
   return h("div", cls ? { class: cls } : null, text);
@@ -40,6 +56,48 @@ function cell(text, cls) {
 function head(grid, ...labels) {
   return h("div", { class: `row head ${grid}`, "aria-hidden": "true" },
     labels.map(([text, cls]) => cell(text, cls)));
+}
+
+// A heading with what stands beside it in secondary text (a count, the places, a stock's code).
+function barHeading(text, beside) {
+  return h("div", { class: "bar-heading" }, h("h2", null, text), beside ? h("span", { class: "beside" }, beside) : null);
+}
+
+// A quiet link to another view, with the chevron that says it leads somewhere.
+function quietLink(text, href, key) {
+  return h("a", { class: "quiet-link", href, "data-key": key }, text, icon("chevron-right"));
+}
+
+// What the two lines of a chart are: the first in the primary colour, the second in the secondary.
+function legend(first, second) {
+  return h("span", { class: "legend" },
+    h("span", { class: "legend-item value" }, h("span", { class: "swatch" }), first),
+    h("span", { class: "legend-item benchmark" }, h("span", { class: "swatch" }), second));
+}
+
+// A chart with no figures of its own (ui/chart.js plain, as high as its place), and under it one line: the first
+// day, the names of the two lines, the last day. -> stop()
+function plot(place, chartVm, label, names, options = {}) {
+  const stop = drawChart(place, chartVm, label, { plain: true, fit: true, ...options });
+  const axis = axisLabels(chartVm);
+  place.after(h("div", { class: "chart-axis", "aria-hidden": "true" },
+    h("span", null, axis.first), legend(...names), h("span", null, axis.last)));
+  return stop;
+}
+
+// Label and value rows (the inspector's facts): [[label, value]].
+function facts(rows) {
+  return h("dl", { class: "kv" }, rows.map(([label, value]) => [h("dt", null, label), h("dd", null, value)]));
+}
+
+// A bar's key: each part's swatch, name and share.
+function mixKey(mix) {
+  return h("div", { class: "mix-key" }, mix.parts.map((p) => h("span", { class: "mix-item" },
+    h("i", { class: `swatch seg-${p.key}`, "aria-hidden": "true" }), p.label, h("b", null, p.pct))));
+}
+
+function mixBar(mix, which) {
+  return shareBar(mix.parts, W.shareBarLabel(which, mix.said));
 }
 
 // ---- focus and the lines of a section
@@ -57,7 +115,7 @@ function problemsPlace(name) {
   return h("div", { class: "section-problems", "data-problems": name, role: "status" });
 }
 
-// One write from a row (tick, cancel, skip): app.act re-reads whatever the answer; a refusal's lines (or the line
+// One write from a row (cancel, skip): app.act re-reads whatever the answer; a refusal's lines (or the line
 // of an answer that did not come) are shown in the section's place after the re-read.
 const act = guard(async (event, key, section) => {
   const r = await page.app.act(event);
@@ -67,9 +125,10 @@ const act = guard(async (event, key, section) => {
 
 // ---- the dialogs (pages/today-dialogs.js); focus comes back to the opener's key or the heading
 
-const openFills = guard(async (data) => {
-  await fillDialog(page.app, data);
-  focusBack("fill");
+// only: a row's id (the dialog then offers that row alone); key: what opened it.
+const openFills = guard(async (data, only, key) => {
+  await fillDialog(page.app, data, only ? { only } : {});
+  focusBack(key || "fill");
 });
 
 const openManage = guard(async (row, key) => {
@@ -82,7 +141,124 @@ const openAck = guard(async (a, data, key) => {
   focusBack(key);
 });
 
-// ---- the sections
+// ---- selecting a row
+
+// A click on a link, a button, a field or the row's own actions is that control's, not the row's.
+function onControl(event) {
+  return event.target instanceof Element && event.target.closest("a, button, input, .act") !== null;
+}
+
+// The rows of a list are a grid for a screen reader: each part of a row is a cell (a link keeps its own role, inside
+// a cell of its own).
+function asGridRow(row) {
+  row.setAttribute("role", "row");
+  for (const child of [...row.children]) {
+    if (child.matches("a")) {
+      const wrap = h("div", { class: "stock-cell", role: "gridcell" });
+      child.replaceWith(wrap);
+      wrap.append(child);
+    } else {
+      child.setAttribute("role", "gridcell");
+    }
+  }
+  return row;
+}
+
+function grid(label, ...children) {
+  return h("div", { role: "grid", "aria-label": label }, children);
+}
+
+// A row that answers a click anywhere on it (not on a control) and Enter or Space while it has focus; the arrows
+// move between such rows.
+function pressable(row, key, run) {
+  row.setAttribute("tabindex", "0");
+  row.dataset.key = `row:${key}`;
+  row.addEventListener("click", (event) => {
+    if (!onControl(event)) run(false);
+  });
+  row.addEventListener("keydown", (event) => {
+    if (event.target !== row) return;
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault();
+      run(true);
+    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      const rows = [...page.el.querySelectorAll('[role="row"][tabindex]')];
+      const next = rows[rows.indexOf(row) + (event.key === "ArrowDown" ? 1 : -1)];
+      if (next) {
+        event.preventDefault();
+        next.focus();
+      }
+    }
+  });
+  return row;
+}
+
+// In a wide window a row selects itself for the inspector (again: nothing selected).
+function selectable(row, key) {
+  row.dataset.sel = key;
+  row.setAttribute("aria-selected", page.sel === key ? "true" : "false");
+  return pressable(row, key, (byKey) => select(page.sel === key ? null : key, byKey));
+}
+
+// by keyboard, focus goes on to the form the selection opened (Escape brings it back to the row)
+function select(key, byKey = false) {
+  if (page.form && page.form.busy) return;
+  page.sel = key;
+  page.form = null;
+  for (const row of page.el.querySelectorAll("[data-sel]")) row.setAttribute("aria-selected", row.dataset.sel === key ? "true" : "false");
+  drawInspector();
+  if (byKey && key !== null) {
+    const inputs = [...page.aside.querySelectorAll(".rec input")];
+    const first = inputs.find((i) => i.value === "") || inputs[0];
+    if (first) first.focus();
+  }
+}
+
+function onKey(event) {
+  if (event.key !== "Escape" || event.defaultPrevented) return;
+  if (!page.el || !page.el.isConnected || page.sel === null || dialogOpen() || isMenuOpen()) return;
+  if (page.form && page.form.busy) return;
+  const key = page.sel;
+  select(null);
+  focusBack(`row:${key}`);
+}
+
+// The layout follows the window's width: when it crosses the breakpoint the page is drawn again from what it last
+// read. Escape clears the selection. Both listeners are added once, the first time the page is drawn.
+function watch() {
+  if (page.watching) return;
+  page.watching = true;
+  document.addEventListener("keydown", onKey);
+  if (typeof matchMedia !== "function") return;
+  matchMedia(WIDE).addEventListener("change", () => {
+    if (!page.el || !page.el.isConnected || !page.vm) return;
+    closeMenu();
+    render(clear(page.root), page.vm, page.app);
+  });
+}
+
+function isWide() {
+  return typeof matchMedia === "function" && matchMedia(WIDE).matches;
+}
+
+// ---- A. the account band
+
+function accountBand(vm) {
+  const a = vm.account;
+  if (!a.shown && !a.mix) return null;
+  const figure = a.shown
+    ? h("a", { class: "acct-figure", href: "#/scorecard", "data-key": "account" },
+      h("span", { class: "acct-label" }, W.accountValue),
+      h("span", { class: "acct-value" }, a.value),
+      a.gap ? h("span", { class: "acct-gap" }, h("span", { class: "acct-versus" }, S.gap),
+        h("span", { class: `gap ${a.gap.side}` }, a.gap.amount), h("span", { class: `gap ${a.gap.side}` }, a.gap.pct)) : null)
+    : null;
+  const mix = a.mix ? h("div", { class: "acct-mix" }, mixBar(a.mix, W.mix.now), mixKey(a.mix)) : null;
+  const chart = a.shown && a.hasChart ? h("div", { class: "acct-chart" }, h("div", { class: "acct-plot", "data-chart": "account" })) : null;
+  return [h("div", { class: "acct-top" }, figure, mix), chart];
+}
+
+// ---- B. the main pane
 
 // Red only on the word 買進 and green only on 賣出, and only while the row is still to do.
 function listRow(row, vm) {
@@ -99,26 +275,39 @@ function listRow(row, vm) {
     actions.push({ label: T.act.cancel, key: `cancel:${row.id}`,
       run: (key) => act(A.cancelEvent(row.item, today), key, "list") });
   }
-  return h("div", { class: `row list ${row.state === "open" ? "" : "closed"}`, "data-id": row.id },
+  const el = asGridRow(h("div", { class: `row list ${row.state === "open" ? "" : "closed"}`, "data-id": row.id },
     cell(row.verb, verbClass),
-    stockMaybeLink(row, page.href(row.code), `detail:list:${row.id}`),
+    h("div", { class: "stock-cell" }, stockMaybeLink(row, page.href(row.code), `detail:list:${row.id}`)),
     cell(row.shares, "num"),
     cell(row.amount, "num"),
     cell(row.reason, "reason"),
-    rowActions(row, actions, `more:${row.id}`));
+    rowActions(row, actions, `more:${row.id}`) || cell("")));
+  if (page.wide) return selectable(el, row.key);
+  // in a window: a row that can be recorded opens the dialog for that one trade
+  if (!row.canFill) return el;
+  el.setAttribute("aria-haspopup", "dialog");
+  return pressable(el, row.key, () => openFills(vm.data, row.id, `row:${row.key}`));
+}
+
+// Under the rows: the money once the list is carried out, and what carrying it out is estimated to cost.
+function summary(s) {
+  if (!s) return null;
+  return h("dl", { class: "list-summary" },
+    s.mix ? [h("dt", null, W.summary.after), h("dd", { class: "sum-mix" }, mixBar(s.mix, W.mix.after), mixKey(s.mix))] : null,
+    h("dt", null, W.summary.cost), h("dd", null, s.cost));
 }
 
 function listSection(vm) {
-  const canFill = fills.rows(vm.data, { today: page.app.today }).length > 0;
-  const bar = h("div", { class: "bar" }, heading(W.section.list),
-    canFill ? h("button", { type: "button", class: "btn", "data-key": "fill", onclick: () => openFills(vm.data) }, T.fill.open) : null);
+  const bar = h("div", { class: "bar" }, barHeading(W.section.list, vm.count),
+    vm.fill ? h("button", { type: "button", class: "btn-neutral", "data-key": "fill", onclick: () => openFills(vm.data) }, vm.fill) : null);
   if (vm.empty) return [bar, h("p", { class: "nothing" }, vm.nothing), problemsPlace("list")];
   return [
     bar,
-    head("list", [""], [""], [W.head.shares, "num"], [W.head.amount, "num"], [W.head.reason]),
-    vm.rows.map((row) => listRow(row, vm)),
+    grid(W.section.list,
+      head("list", [""], [""], [W.head.shares, "num"], [W.head.amount, "num"], [W.head.reason], [""]),
+      vm.rows.map((row) => listRow(row, vm))),
     problemsPlace("list"),
-    vm.note ? h("p", { class: "note" }, vm.note) : null,
+    summary(vm.summary),
   ];
 }
 
@@ -131,35 +320,8 @@ function actionRow(a, vm) {
 
 function actionsSection(vm) {
   if (vm.actions.length === 0) return null;
-  return [heading(W.section.actions), vm.actions.map((a) => actionRow(a, vm)), problemsPlace("actions")];
-}
-
-// A row of the allocation: its swatch is the colour of its part of the two bars.
-function allocationRow(r) {
-  return h("div", { class: "row alloc" },
-    h("div", { class: "alloc-label" }, h("span", { class: `swatch seg-${r.key}`, "aria-hidden": "true" }), r.label),
-    cell(r.now, "num"), cell(r.after, "num"), cell(r.extra, "secondary"));
-}
-
-// The money now and after the list as two bars of the same four parts (the table under them is their legend).
-function allocationBars(vm) {
-  const bar = (when, field) => {
-    const parts = vm.allocation.map((r) => ({ key: r.key, share: r[field] }));
-    if (!parts.some((p) => p.share > 0)) return null;
-    const said = vm.allocation.map((r) => `${r.label} ${field === "nowShare" ? r.now : r.after}`).join(W.listJoiner);
-    return h("div", { class: "share-row" }, h("div", { class: "share-when" }, when), shareBar(parts, W.shareBarLabel(when, said)));
-  };
-  const bars = [bar(W.head.now, "nowShare"), bar(W.head.after, "afterShare")].filter(Boolean);
-  return bars.length ? h("div", { class: "shares" }, bars) : null;
-}
-
-function allocationSection(vm) {
-  return [
-    heading(W.section.after),
-    allocationBars(vm),
-    head("alloc", [""], [W.head.now, "num"], [W.head.after, "num"], [""]),
-    vm.allocation.map(allocationRow),
-  ];
+  return [h("div", { class: "bar" }, barHeading(W.section.actions, vm.actionsCount)),
+    vm.actions.map((a) => actionRow(a, vm)), problemsPlace("actions")];
 }
 
 const tick = guard(async (event, key, data) => {
@@ -167,9 +329,13 @@ const tick = guard(async (event, key, data) => {
   focusBack(key);
 });
 
+function tickActionsOf(c, vm) {
+  return CR.tickActions(c, vm.data["/api/view"], page.app.today, (event, key) => tick(event, key, vm.data));
+}
+
 function candidateRow(c, vm) {
-  const actions = CR.tickActions(c, vm.data["/api/view"], page.app.today, (event, key) => tick(event, key, vm.data));
-  return CR.candidateRow(c, actions);
+  const row = CR.candidateRow(c, tickActionsOf(c, vm));
+  return page.wide ? selectable(asGridRow(row), `cand:${c.code}`) : row;
 }
 
 const runDraw = guard(async (kind, key) => {
@@ -179,97 +345,217 @@ const runDraw = guard(async (kind, key) => {
 
 function slotsSection(vm) {
   const s = vm.slots;
-  const draws = CR.drawButtons(s.canDraw, runDraw);
+  const rows = s.candidates.map((c) => candidateRow(c, vm));
   return [
-    h("div", { class: "bar" }, heading(W.section.slots), draws.length ? h("div", { class: "bar-buttons" }, draws) : null),
-    head("slot", [W.slotHead.free], [W.slotHead.amount], [W.slotHead.count]),
-    h("div", { class: "row slot" }, cell(s.free), cell(s.amount), cell(s.count)),
-    s.candidates.length ? [CR.candidateHead(), s.candidates.map((c) => candidateRow(c, vm))] : null,
+    h("div", { class: "bar" }, barHeading(W.section.slots, vm.places),
+      h("div", { class: "bar-buttons" }, CR.drawButtons(s.canDraw, runDraw), quietLink(W.allCandidates, "#/candidates", "all-candidates"))),
+    rows.length ? (page.wide ? grid(W.section.slots, CR.candidateHead(), rows) : [CR.candidateHead(), rows]) : null,
     problemsPlace("slots"),
   ];
 }
 
-function alertLine(a) {
-  return h("p", { class: a.lead ? "market-alert" : "market-alert secondary" }, a.text);
+function alertLines(alerts) {
+  return alerts.length
+    ? h("div", { class: "market-alerts" }, alerts.map((a) => h("p", { class: a.lead ? "market-alert" : "market-alert secondary" }, a.text)))
+    : null;
 }
 
-function marketSection(vm) {
+// In a window: the market as four figures at the end of the page, with its alert lines; no chart.
+function marketStrip(vm) {
   const m = vm.market;
   const H = W.marketHead;
   return [
-    heading(W.section.market),
-    h("div", { class: "market" },
-      [[H.index, m.index], [H.dd20, m.dd20], [H.line, m.line], [H.lastAlert, m.lastAlert], [H.trend, m.trend]]
-        .map(([label, value]) => h("div", { class: "figure" }, h("div", { class: "figure-label" }, label), h("div", null, value)))),
-    vm.alerts.length ? h("div", { class: "market-alerts" }, vm.alerts.map(alertLine)) : null,
-    h("div", { class: "chart", "data-chart": "market" }),
-    legend(H.index, H.line),
+    h("div", { class: "bar" }, barHeading(W.section.market)),
+    figures([[H.index, m.index], [H.line, m.line], [H.dd20, m.dd20], [H.trend, m.trend]]),
+    alertLines(vm.alerts),
   ];
 }
 
-// What the two lines of a chart are: the first in the primary colour, the second in the secondary.
-function legend(first, second) {
-  return h("div", { class: "legend", "aria-hidden": "true" },
-    h("span", { class: "legend-item value" }, h("span", { class: "swatch" }), first),
-    h("span", { class: "legend-item benchmark" }, h("span", { class: "swatch" }), second));
+// ---- C. the inspector
+
+// A figure that leads a view of the inspector, with what it is beside it.
+function lead(value, what) {
+  return h("div", { class: "insp-lead" }, h("span", { class: "insp-figure" }, value), h("span", { class: "beside" }, what));
 }
 
-// The account against the same money all in 0050 (the Scorecard page's own figures and chart).
-function accountSection(vm) {
-  const a = vm.account;
-  if (!a.shown) return null;
-  const figure = (labelText, value) => h("div", { class: "figure" }, h("div", { class: "figure-label" }, labelText), h("div", { class: "amount" }, value));
-  return [
-    heading(S.section.account),
-    h("div", { class: "market amounts" }, figure(S.value, a.value), figure(S.benchmark, a.benchmark)),
-    a.hasChart ? [h("div", { class: "chart", "data-chart": "account" }), legend(S.legend.value, S.legend.benchmark)] : null,
-  ];
+// Nothing selected: the market. Its chart is read after the view is drawn (the server computes it when asked) and
+// drawn in its place; nothing to draw (no index by that day, or the database could not be read): no chart, no legend.
+function marketView(v) {
+  const m = v.market;
+  const H = W.marketHead;
+  const place = h("div", { class: "insp-plot" });
+  clear(page.aside).append(
+    h("div", { class: "bar" }, barHeading(W.section.market)),
+    lead(m.index, H.index),
+    ...[alertLines(v.alerts)].filter(Boolean),
+    place,
+    facts([[H.line, m.line], [H.dd20, m.dd20], [H.trend, m.trend], [H.lastAlert, m.lastAlert]]));
+  loadMarket(place);
 }
+
+async function loadMarket(place) {
+  if (!page.market) page.market = get("/api/market");
+  const r = await page.market;
+  if (!place.isConnected) return;
+  const chartVm = marketChart(r.ok ? r.data : null, page.app.today);
+  if (chartVm.points.length < 2) return place.remove();
+  page.inspStop.push(plot(place, chartVm, W.marketChartLabel, [W.legend.index, W.marketHead.line]));
+}
+
+// The form that records the selected row's trade: the same fields, checks and error lines as the dialog's row
+// (pages/today-dialogs.js fillField, model/fills.js), and the page's one primary button.
+function recordForm(v, form) {
+  const r = v.record;
+  const ids = { n: 0, prefix: "insp-fill" };
+  const fields = Object.keys(r.row.fields).map((name) => {
+    const f = fillField(r.row, name, form.typed[name], form.errors && form.errors[name], ids);
+    f.input.dataset.key = `insp:${name}`;
+    f.input.readOnly = form.busy;
+    f.input.addEventListener("input", () => { form.typed[name] = f.input.value; });
+    return f.el;
+  });
+  return h("form", {
+    class: "rec", novalidate: true, "aria-label": T.act.on(T.fill.title, stockLabel(v)), "aria-busy": form.busy ? "true" : "false",
+    onsubmit: (event) => { event.preventDefault(); record(); },
+  },
+  h("div", { class: "rec-what" }, h("span", { class: `verb ${r.side}` }, r.verb), h("span", null, r.shares), h("span", { class: "secondary" }, r.amount)),
+  h("div", { class: "rec-fields" }, fields,
+    h("div", { class: "rec-go" }, h("button", { type: "submit", class: "btn", "data-key": "insp:record", disabled: form.busy }, T.fill.open))));
+}
+
+// A row of the list or a candidate: the stock, the form when the row can be recorded, a candidate's own tick, then
+// the stock's last close, its chart and its facts (a stock without a detail view has none of the three).
+function stockView(v) {
+  if (!page.form || page.form.key !== v.key) page.form = { key: v.key, typed: null, errors: null, lines: [], busy: false };
+  const form = page.form;
+  if (v.record && form.typed === null) form.typed = { ...v.record.row.fields };
+  const ticks = v.candidate ? tickActionsOf(v.candidate, page.vm) : [];
+  const place = v.stock ? h("div", { class: "insp-plot" }) : null;
+  clear(page.aside).append(...[
+    h("div", { class: "bar" }, barHeading(v.name, v.named ? v.code : ""), v.href ? quietLink(W.full, v.href, "insp:full") : null),
+    v.record ? recordForm(v, form) : null,
+    h("div", { class: "section-problems", role: "status" }, form.lines.map(problemLine)),
+    ticks.length ? h("div", { class: "insp-actions" }, ticks.map((a) => h("button", {
+      type: "button", class: "btn-neutral", "data-key": `insp:${a.key}`, "aria-label": T.act.on(a.label, stockLabel(v)),
+      onclick: () => a.run(`insp:${a.key}`),
+    }, a.label))) : null,
+    v.stock ? [lead(v.stock.close, v.stock.closeLabel), place, facts(v.stock.facts)] : null,
+  ].flat().filter(Boolean));
+  if (place) loadSeries(v, place);
+}
+
+// The stock's chart as its detail view draws it (GET /api/series and model/holdings.js detail, with the user's own
+// buys and sells marked); a series that cannot be read or has nothing to draw leaves no empty frame.
+async function loadSeries(v, place) {
+  if (!page.series.has(v.code)) page.series.set(v.code, get(`/api/series?code=${encodeURIComponent(v.code)}`));
+  const data = page.vm.data;
+  const r = await page.series.get(v.code);
+  if (!place.isConnected) return;
+  const chartVm = stockDetail(v.code, r.ok ? r.data : null, data, page.app.today).chart;
+  if (chartVm.points.length < 2) return place.remove();
+  page.inspStop.push(plot(place, chartVm, T.holdings.chartLabel(stockLabel(v)),
+    [W.legend.price, v.stock.held ? W.legend.exitLine : W.legend.line]));
+}
+
+function drawInspector() {
+  if (!page.aside) return;
+  for (const stop of page.inspStop) stop();
+  page.inspStop = [];
+  const v = inspect(page.vm, page.sel, { today: page.app.today });
+  if (v.kind === "market") {
+    page.form = null;
+    marketView(v);
+  } else {
+    stockView(v);
+  }
+}
+
+// 記錄成交 in the inspector: the selected row's trade goes through the dialog's own path (model/fills.js submit and
+// after, as a batch of that one row; an empty form has nothing to send, so its empty fields are its errors). When it
+// is recorded the page has been re-read and the selection is cleared; else the form stays with the field errors or
+// the lines of what happened.
+const record = guard(async () => {
+  const form = page.form;
+  if (!form || form.busy || form.typed === null) return;
+  const id = form.key.slice("list:".length);
+  const ctx = { today: page.app.today };
+  const data = page.vm.data;
+  const rows = fills.rows(data, ctx, id);
+  if (rows.length === 0) return;
+  const inputs = { [id]: { ...form.typed } };
+  form.busy = true;
+  form.lines = [];
+  for (const input of page.aside.querySelectorAll(".rec input")) input.readOnly = true;
+  for (const button of page.aside.querySelectorAll(".rec button")) button.disabled = true;
+  let next;
+  try {
+    const result = await fills.submit(rows, inputs, {
+      data, ctx, must: true, post: page.app.post, reload: page.app.reload, freshToday: page.app.freshToday,
+    });
+    next = fills.after(rows, inputs, result, ctx, id);
+  } finally {
+    form.busy = false;
+  }
+  if (next.close) {
+    if (page.el && page.el.isConnected && page.aside) select(null);
+    else page.sel = null;
+    focusBack("fill");
+    return;
+  }
+  // the re-read took the row off the page (and the selection with it): the lines go under the list
+  if (page.form !== form) return sectionLines("list", next.lines);
+  form.errors = next.errors ? next.errors[id] || null : null;
+  form.lines = next.lines;
+  if (next.rows.some((r) => r.id === id)) form.typed = { ...next.inputs[id] };
+  drawInspector();
+  const target = page.aside.querySelector(".rec [aria-invalid='true']") || page.aside.querySelector(".rec button");
+  if (target) target.focus();
+});
+
+// ---- the page
 
 function section(name, children) {
   return children ? h("section", { class: `t-${name}` }, children) : null;
 }
 
 function stopCharts() {
-  for (const stop of page.stop) stop();
+  for (const stop of [...page.stop, ...page.inspStop]) stop();
   page.stop = [];
-}
-
-// The market's chart is read after the page is drawn (the server computes it when asked), then drawn in its place.
-async function loadMarket(root) {
-  const place = root.querySelector('[data-chart="market"]');
-  if (!place) return;
-  const r = await get("/api/market");
-  if (!place.isConnected) return;
-  const chartVm = marketChart(r.ok ? r.data : null, page.app.today);
-  if (chartVm.points.length < 2) {
-    // nothing to draw (no index by that day, or the database could not be read): no empty frame, no legend
-    if (place.nextElementSibling && place.nextElementSibling.classList.contains("legend")) place.nextElementSibling.remove();
-    place.remove();
-    return;
-  }
-  page.stop.push(drawChart(place, chartVm, W.marketChartLabel, { format: fixed2, left: 88 }));
+  page.inspStop = [];
 }
 
 export function render(root, vm, app) {
+  stopCharts();
   if (!vm) {
-    stopCharts();
+    page.vm = null;
+    page.el = null;
     return;
   }
   page.root = root;
   page.app = app;
+  page.vm = vm;
   page.href = linker(vm.data);
-  stopCharts();
-  root.append(h("div", { class: "today" },
-    h("div", { class: "today-main" },
-      section("list", listSection(vm)),
-      section("actions", actionsSection(vm)),
-      section("slots", slotsSection(vm))),
-    h("div", { class: "today-side" },
-      section("after", allocationSection(vm)),
-      section("market", marketSection(vm)),
-      section("account", accountSection(vm)))));
-  const account = root.querySelector('[data-chart="account"]');
-  if (account) page.stop.push(drawChart(account, vm.account.chart, S.chartLabel, { format: money, left: 88 }));
-  loadMarket(root);
+  page.wide = isWide();
+  page.market = null;
+  page.series = new Map();
+  // the selection stays while its row is still there (and only where there is an inspector to show it)
+  const sel = page.wide ? selectionOf(vm, page.sel) : null;
+  if (sel !== page.sel) page.form = null;
+  page.sel = sel;
+  watch();
+  page.aside = page.wide ? h("aside", { class: "today-insp", "aria-label": W.inspector }) : null;
+  const band = accountBand(vm);
+  page.el = h("div", { class: "today" },
+    band ? h("section", { class: vm.account.shown && vm.account.hasChart ? "t-account charted" : "t-account" }, band) : null,
+    h("div", { class: "today-panes" },
+      h("div", { class: "today-main" },
+        section("list", listSection(vm)),
+        section("actions", actionsSection(vm)),
+        section("slots", slotsSection(vm)),
+        page.wide ? null : section("market", marketStrip(vm))),
+      page.aside));
+  root.append(page.el);
+  const account = page.el.querySelector('[data-chart="account"]');
+  if (account) page.stop.push(plot(account, vm.account.chart, S.chartLabel, [S.legend.value, W.allocation.core], { gap: true }));
+  drawInspector();
 }

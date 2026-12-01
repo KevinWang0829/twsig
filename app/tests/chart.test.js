@@ -61,3 +61,35 @@ test("chart: coordinates keep two decimals at most", () => {
   const p = paths(pts([1, 2, 3, 4]), 100, 30);
   assert.equal(p.price, "M0,30L33.33,20L66.67,10L100,0");
 });
+
+// ---- the area between the two lines (the account against 0050)
+
+const { bands } = await import("../web/js/ui/chart.js");
+
+test("bands: above the second line is ahead, below is behind, on the lines' own scale", () => {
+  // the price line above all the way: one shape along the price line and back along the other
+  assert.deepEqual(bands(pts([20, 20, 20], [10, 10, 10]), 100, 10), { ahead: "M0,0L50,0L100,0L100,10L50,10L0,10Z", behind: "" });
+  assert.deepEqual(bands(pts([10, 10], [20, 20]), 100, 10), { ahead: "", behind: "M0,10L100,10L100,0L0,0Z" });
+  // the shapes meet the lines paths() draws
+  const p = paths(pts([20, 20, 20], [10, 10, 10]), 100, 10);
+  assert.equal(p.price, "M0,0L50,0L100,0");
+  assert.equal(p.line, "M0,10L50,10L100,10");
+});
+
+test("bands: the shapes are cut where the lines cross, so neither spills past the crossing", () => {
+  // 10 → 20 → 10 against 10 → 10 → 20: ahead from the start to the crossing at three quarters, behind after it
+  const b = bands(pts([10, 20, 10], [10, 10, 20]), 100, 20);
+  assert.equal(b.ahead, "M0,20L50,0L75,10L75,10L50,20L0,20Z");
+  assert.equal(b.behind, "M75,10L100,20L100,0L75,10Z");
+  // lines that only touch do not change side: one shape goes on through the touching point
+  assert.deepEqual(bands(pts([20, 10, 20], [10, 10, 10]), 100, 10), { ahead: "M0,0L50,10L100,0L100,10L50,10L0,10Z", behind: "" });
+});
+
+test("bands: a day without both values ends the shape before it; nothing between the lines draws nothing", () => {
+  const b = bands(pts([20, 20, null, 10, 10], [10, 10, 10, 20, 20]), 400, 10);
+  assert.deepEqual(b, { ahead: "M0,0L100,0L100,10L0,10Z", behind: "M300,10L400,10L400,0L300,0Z" });
+  assert.deepEqual(bands(pts([10, 10], [10, 10]), 100, 20), { ahead: "", behind: "" });
+  assert.deepEqual(bands(pts([10, 20], [null, null]), 100, 20), { ahead: "", behind: "" });
+  assert.deepEqual(bands(pts([10], [5]), 100, 20), { ahead: "", behind: "" });
+  for (const none of [[], null, undefined]) assert.deepEqual(bands(none, 100, 20), { ahead: "", behind: "" });
+});

@@ -1,36 +1,60 @@
-// The Today page: the list for the next open, the allocation now and after, the free places with today's
-// candidates, the market strip and its alert lines, and the corporate actions waiting to be confirmed.
-// Pure: no DOM, no clock. Every number is the engine's, only formatted; nothing is computed or filled in.
+// The Today page, laid out by what matters first: the account and its gap to 0050, the list for the next open and
+// what it leads to, the corporate actions waiting to be confirmed, the candidates, the market; and what the
+// inspector (the column at the right of a wide window) shows for whatever is selected.
+// Pure: no DOM, no clock. Every number is the engine's, only formatted; the one figure made here is the account's
+// gap to 0050 (model/scorecard.js gapOf: the difference of the engine's own two figures).
 //
 //   build(data, ctx) -> null (no list) | {
-//     rows: [{id, item, verb, side, name, named, code, shares, amount, reason, state, canSkip, canManage}],
-//     empty, nothing, note,
-//     allocation: [{key, label, now, after, extra, nowShare, afterShare}] (the shares as numbers, for the two bars:
-//       the engine's own fractions, 0 when not given),
-//     account: {shown, value, benchmark, hasChart, chart}: the scorecard's account against 0050 (model/scorecard.js
-//       account: the same figures and chart); shown false when there is no scorecard yet, hasChart false while it
-//       has one day only,
-//     slots: model/candidates.js slotsOf (the free places and the candidates, the same rows the Candidates page shows),
+//     rows: [{id, key, item, verb, side, name, named, code, shares, amount, reason, state, canSkip, canManage, canFill}],
+//       key: what selects the row ("list:<id>"); canFill: the row can be recorded (model/fills.js offers it),
+//     empty, nothing, count: 「n 筆」 of the rows still open ("" when the list is empty),
+//     fill: the label of the button that records every row ("" none can be recorded; fillLabel),
+//     summary: null (the list is empty) | {mix: Mix | null, cost}: the money once the list is carried out
+//       (allocation.after) and the list's estimated cost,
+//     account: {shown, value, gap, hasChart, chart, mix}: the scorecard's account (model/scorecard.js account: its
+//       value, its gap to 0050 and its chart) and the money's make-up now (allocation.now); shown false when there
+//       is no scorecard yet (the make-up stands alone), hasChart false while it has one day only,
+//     slots: model/candidates.js slotsOf (the candidates, the same rows the Candidates page shows),
+//     places: 「空位 n・每檔 x 元」, beside the heading of the candidates,
 //     market: {index, dd20, line, lastAlert, trend}, alerts: [{text, lead}] (lead: the notice itself, not a figure),
-//     actions: [{code, name, named, kind, date, label, action}],
+//     actions: [{code, name, named, kind, date, label, action}], actionsCount: 「n 筆」,
 //     data,
 //   }
+//   Mix: {parts: [{key, label, share, pct}], said}: 個股, 0050, 現金 and, only when above 0, 其他, by the engine's own
+//     fractions (share: the number for the bar, 0 when not given or not positive; pct: its text); said: the parts in
+//     words, for the bar's label. null when no part is above 0 (nothing to draw).
+//   fillLabel(n) -> "" | 記錄成交 (one row can be recorded) | 記錄全部成交 (two or more).
+//   selectionOf(vm, key) -> key | null: a selection survives a re-read while its row is still on the page.
+//   inspect(vm, key, ctx) -> what the inspector shows:
+//     {kind: "market", market, alerts} when nothing is selected;
+//     {kind: "list" | "candidate", key, name, named, code, href, record, candidate, stock} for a row of the list or
+//     a candidate. href: the stock's detail view (model/links.js) or null. record: null unless the row can be
+//     recorded, then {row, verb, side, shares: 「100 股」, amount: 「估 19,750 元」} (row: model/fills.js's row of
+//     that one trade). candidate: the candidate's own row (its tick is the page's button) or null. stock: null
+//     for a stock without a detail view (a pick that is in no list: no series to draw), else {close, closeLabel,
+//     held, facts: [[label, value]]}: a holding's sell line, its distance, the breach day and the two returns (0050:
+//     the return alone); a candidate's revenue rank, distance to the 60-day line and level; a ranking stock's rank
+//     and distance; a sold stock's sell day and buy-back window. held: its line is its sell line.
 //   marketChart(series, today) -> {points: [{date, price, line}], marks: [], axis: {first, last}}: GET /api/market
 //     (the index and its 200-session mean) in the form ui/chart.js draws; no points when it was not read.
-// `item`, `candidate` and `action` are the engine's own rows as received (for the buttons of Task 6); `item` is
+// `item`, `candidate` and `action` are the engine's own rows as received (for the page's buttons); `item` is
 // null on a done or skipped row, which the view no longer lists. `data` is what the vm was built from, as read (the
-// dialogs of Task 6 build their events from it). `name` is the code when the stock has no name, and
+// dialogs build their events from it). `name` is the code when the stock has no name, and
 // `named` says which; a buy the view gives without a name (a pick that is not a candidate) takes it from the day
 // (model/names.js).
 import { T } from "../text.js";
-import { DASH, money, shares, fixed2, pct, signed, md } from "../format.js";
+import { DASH, money, shares, price, fixed2, pct, signed, md } from "../format.js";
 import { slotsOf } from "./candidates.js";
 import { nameOf } from "./names.js";
 import { account as accountOf } from "./scorecard.js";
+import { build as holdingsOf } from "./holdings.js";
+import { linker } from "./links.js";
+import { rows as fillRows } from "./fills.js";
 
 export const endpoints = ["/api/view", "/api/day", "/api/actions", "/api/book", "/api/events", "/api/scorecard"];
 
 const W = T.today;
+const H = T.holdings;
 
 function list(value) {
   return Array.isArray(value) ? value : [];
@@ -89,6 +113,7 @@ function openRow(item, sale, data, today, listDay) {
   const stockSale = side === "sell" && item.id !== "core" && item.reason === "exit";
   return {
     id: str(item.id),
+    key: `list:${str(item.id)}`,
     item,
     verb: verbOf(side),
     side,
@@ -120,6 +145,7 @@ function closedRow(id, state, plan, data) {
   }
   return {
     id: String(id),
+    key: `list:${String(id)}`,
     item: null,
     verb: W.verb[side],
     side,
@@ -143,42 +169,40 @@ function rowsOf(view, plan, data, today) {
   return [...open, ...done, ...skipped].filter(Boolean);
 }
 
-// The line under the list: its estimated cost.
-function noteOf(view) {
-  return list(view.items).length === 0 ? "" : W.estCost(money(view.est_cost));
+// The money's parts at one moment (allocation.now or allocation.after), for a bar and its key.
+function mixOf(fractions) {
+  const f = obj(fractions) || {};
+  const share = (x) => (isNumber(x) && x > 0 ? x : 0);
+  const parts = ["stocks", "core", "cash", "other"]
+    .map((key) => ({ key, label: W.allocation[key], share: share(f[key]), pct: pct(f[key]) }))
+    .filter((p) => p.key !== "other" || p.share > 0);
+  if (!parts.some((p) => p.share > 0)) return null;
+  return { parts, said: parts.map((p) => `${p.label} ${p.pct}`).join(W.listJoiner) };
 }
 
-function allocationOf(view, plan) {
+// Under the list: the money once it is carried out, and its estimated cost (a dash when the list gives none).
+function summaryOf(view) {
   const alloc = obj(view.allocation) || {};
-  const now = obj(alloc.now) || {};
-  const after = obj(alloc.after) || {};
-  const settings = obj(plan && plan.settings);
-  const others = list(plan && plan.others).filter(obj)
-    .map((o) => (typeof o.name === "string" && o.name !== "" ? o.name : str(o.key)));
-  const extra = {
-    stocks: W.cap(pct(settings ? settings.stock_share : null)),
-    core: "",
-    cash: "",
-    other: others.length ? W.othersUntouched(others.join(W.listJoiner)) : "",
-  };
-  const share = (x) => (isNumber(x) && x > 0 ? x : 0);
-  return ["stocks", "core", "cash", "other"].map((key) => ({
-    key,
-    label: W.allocation[key],
-    now: pct(now[key]),
-    after: pct(after[key]),
-    extra: extra[key],
-    nowShare: share(now[key]),
-    afterShare: share(after[key]),
-  }));
+  return { mix: mixOf(alloc.after), cost: isNumber(view.est_cost) ? W.yuan(money(view.est_cost)) : DASH };
 }
 
 const NO_CHART = { points: [], marks: [], axis: { first: "", last: "" } };
 
-function accountFor(data, ctx) {
+function accountFor(data, ctx, view) {
   const a = accountOf(data, ctx);
-  if (!a) return { shown: false, value: "", benchmark: "", hasChart: false, chart: NO_CHART };
-  return { shown: true, value: a.value, benchmark: a.benchmark, hasChart: a.chart !== null, chart: a.chart || NO_CHART };
+  const mix = mixOf((obj(view.allocation) || {}).now);
+  if (!a) return { shown: false, value: "", gap: null, hasChart: false, chart: NO_CHART, mix };
+  return { shown: true, value: a.value, gap: a.gap, hasChart: a.chart !== null, chart: a.chart || NO_CHART, mix };
+}
+
+export function fillLabel(n) {
+  return n >= 2 ? T.fill.openAll : n === 1 ? T.fill.open : "";
+}
+
+// 「空位 n・每檔 x 元」 beside the heading of the candidates.
+function placesOf(view) {
+  const slots = obj(view.slots) || {};
+  return W.places(isNumber(slots.free) ? slots.free : DASH, money(slots.amount));
 }
 
 export function marketChart(series, today) {
@@ -202,7 +226,7 @@ function marketOf(view, market, plan, today) {
   return {
     index: fixed2(market ? market.index_close : null),
     dd20: signed(market ? market.dd20 : null),
-    line: shock.above200 === true ? W.above : shock.above200 === false ? W.below : DASH,
+    line: shock.above200 === true ? W.lineAbove : shock.above200 === false ? W.lineBelow : DASH,
     lastAlert: md(shock.last_alert, today),
     trend,
   };
@@ -259,18 +283,99 @@ export function build(data, ctx) {
 
   // dates carry their year unless it is today's (ruling R25)
   const today = ctx ? ctx.today : undefined;
-  const rows = rowsOf(view, plan, data, today);
+  const fillable = new Set(fillRows(data, { today }).map((r) => r.id));
+  const rows = rowsOf(view, plan, data, today).map((r) => ({ ...r, canFill: r.state === "open" && fillable.has(r.id) }));
+  const empty = rows.length === 0;
+  const actions = actionsOf(data["/api/actions"], state, today);
   return {
     rows,
-    empty: rows.length === 0,
+    empty,
     nothing: T.nothingToday,
-    note: noteOf(view),
-    allocation: allocationOf(view, plan),
-    account: accountFor(data, ctx),
+    count: empty ? "" : W.count(rows.filter((r) => r.state === "open").length),
+    fill: fillLabel(rows.filter((r) => r.canFill).length),
+    summary: empty ? null : summaryOf(view),
+    account: accountFor(data, ctx, view),
     slots: slotsOf(view, day && day.ranking),
+    places: placesOf(view),
     market: marketOf(view, market, plan, today),
     alerts: alertsOf(market, today),
-    actions: actionsOf(data["/api/actions"], state, today),
+    actions,
+    actionsCount: W.count(actions.length),
     data,
+  };
+}
+
+// ---- the inspector
+
+const candidateKey = (code) => `cand:${code}`;
+
+export function selectionOf(vm, key) {
+  if (!vm || typeof key !== "string") return null;
+  return vm.rows.some((r) => r.key === key) || vm.slots.candidates.some((c) => candidateKey(c.code) === key) ? key : null;
+}
+
+// What the inspector says of one stock, by what the page already read; null when it has no detail view (no series).
+function stockOf(code, vm, ctx) {
+  const data = vm.data;
+  if (linker(data)(code) === null) return null;
+  const today = ctx ? ctx.today : undefined;
+  const view = obj(data["/api/view"]) || {};
+  const day = obj(data["/api/day"]);
+  const state = obj(day && day.state);
+  const listDay = md(view.plan_date, today);
+  const held = holdingsOf(data, { today });
+  const row = held && held.stocks.find((s) => s.code === code);
+  if (row) {
+    return {
+      close: row.close,
+      closeLabel: W.closeOn(row.closeDay || listDay),
+      held: true,
+      facts: [[H.fact.line, row.line], [W.fact.exitDistance, row.distance], [H.head.breach, row.breach],
+        [H.head.since, row.since], [H.head.core, row.core]],
+    };
+  }
+  if (held && held.core && held.core.code === code) {
+    const c = held.core;
+    return { close: c.close, closeLabel: W.closeOn(c.closeDay || listDay), held: false, facts: [[H.head.since, c.since]] };
+  }
+  const C = W.candidateHead;
+  const cand = vm.slots.candidates.find((c) => c.code === code);
+  if (cand) {
+    return { close: cand.close, closeLabel: W.closeOn(listDay), held: false,
+      facts: [[C.rank, cand.rank], [W.fact.lineDistance, cand.distance], [C.level, cand.level]] };
+  }
+  const sold = held && held.sold.find((s) => s.code === code);
+  if (sold) {
+    const s = list(state && state.stocks).find((x) => obj(x) && x.code === code && x.role === "sold");
+    return { close: price(s ? s.close : null), closeLabel: W.closeOn(listDay), held: false,
+      facts: [[H.head.sellDate, sold.sellDate], [H.head.metOn, sold.metOn], [H.head.left, sold.left]] };
+  }
+  const ranked = list(day && day.ranking).find((r) => obj(r) && r.code === code);
+  return {
+    close: price(ranked ? ranked.close : null),
+    closeLabel: W.closeOn(listDay),
+    held: false,
+    facts: [[C.rank, price(ranked ? ranked.rank_pct : null)], [W.fact.lineDistance, signed(ranked ? ranked.line_distance : null)]],
+  };
+}
+
+export function inspect(vm, key, ctx) {
+  const sel = selectionOf(vm, key);
+  if (sel === null) return { kind: "market", market: vm.market, alerts: vm.alerts };
+  const href = linker(vm.data);
+  const row = vm.rows.find((r) => r.key === sel);
+  if (row) {
+    const [fill] = row.canFill ? fillRows(vm.data, { today: ctx ? ctx.today : undefined }, row.id) : [];
+    return {
+      kind: "list", key: sel, name: row.name, named: row.named, code: row.code, href: href(row.code),
+      record: fill ? { row: fill, verb: row.verb, side: row.side, shares: W.sharesOf(row.shares), amount: W.estimate(row.amount) } : null,
+      candidate: null,
+      stock: stockOf(row.code, vm, ctx),
+    };
+  }
+  const c = vm.slots.candidates.find((x) => candidateKey(x.code) === sel);
+  return {
+    kind: "candidate", key: sel, name: c.name, named: c.named, code: c.code, href: href(c.code),
+    record: null, candidate: c, stock: stockOf(c.code, vm, ctx),
   };
 }

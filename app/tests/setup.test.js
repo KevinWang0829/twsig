@@ -268,7 +268,7 @@ test("no list day: no form, the problem lines and a retry", () => {
   // the setup endpoint refused
   const refused = { ...loaded(fixture("setup")), "/api/setup": null, problems: { "/api/setup": ["line 1: not JSON"] } };
   assert.deepEqual(step({ name: "downloading" }, { type: "downloaded", run: ok({}), loaded: refused }), { name: "nodata", lines: ["line 1: not JSON"] });
-  // 再試一次 downloads again; nothing else leaves the view
+  // 重試 downloads again; nothing else leaves the view
   assert.deepEqual(step(s, { type: "retry" }), { name: "downloading" });
   assert.equal(step(s, { type: "submit", payload: {}, rows: {} }), s);
   assert.equal(canSubmit(s), false);

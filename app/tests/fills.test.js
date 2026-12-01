@@ -89,7 +89,7 @@ test("an empty row is not sent; a half-filled row is an error on its fields", ()
   assert.equal(F.read({ ...sell.fields, price: "  " }, sell, ctx), null);
   const half = F.read({ ...sell.fields, price: "45" }, sell, ctx);
   assert.deepEqual(Object.keys(half.errors).sort(), ["fee", "tax"]);
-  assert.equal(half.errors.fee, "要填數字");
+  assert.equal(half.errors.fee, "請輸入數字");
   const ok = F.read({ ...sell.fields, ...sellFill }, sell, ctx);
   assert.deepEqual(ok, { fill: { date: "2008-05-14", shares: 2000, price: 45.5, fee: 64, tax: 136 } });
   const core = offered.at(-1);
@@ -100,17 +100,17 @@ test("an empty row is not sent; a half-filled row is an error on its fields", ()
 test("a future date, zero shares, a negative fee are errors", () => {
   const sell = offered[0];
   const read = (typed) => F.read({ ...sell.fields, ...sellFill, ...typed }, sell, ctx);
-  assert.deepEqual(read({ date: "2008-05-15" }).errors, { date: "不能晚於今天" });
-  assert.deepEqual(read({ date: "2008-02-30" }).errors, { date: "格式 YYYY-MM-DD" });
-  assert.deepEqual(read({ date: "5/13" }).errors, { date: "格式 YYYY-MM-DD" });
-  assert.deepEqual(read({ shares: "0" }).errors, { shares: "要是大於 0 的整數" });
-  assert.deepEqual(read({ shares: "10.5" }).errors, { shares: "要是大於 0 的整數" });
-  assert.deepEqual(read({ shares: "" }).errors, { shares: "要填數字" });
-  assert.deepEqual(read({ fee: "-1" }).errors, { fee: "不能是負數" });
-  assert.deepEqual(read({ fee: "1.5" }).errors, { fee: "要是整數" });
-  assert.deepEqual(read({ tax: "abc" }).errors, { tax: "要填數字" });
-  assert.deepEqual(read({ price: "0" }).errors, { price: "要大於 0" });
-  assert.deepEqual(read({ price: "-3" }).errors, { price: "要大於 0" });
+  assert.deepEqual(read({ date: "2008-05-15" }).errors, { date: "不可晚於今日" });
+  assert.deepEqual(read({ date: "2008-02-30" }).errors, { date: "格式為 YYYY-MM-DD" });
+  assert.deepEqual(read({ date: "5/13" }).errors, { date: "格式為 YYYY-MM-DD" });
+  assert.deepEqual(read({ shares: "0" }).errors, { shares: "須為大於 0 的整數" });
+  assert.deepEqual(read({ shares: "10.5" }).errors, { shares: "須為大於 0 的整數" });
+  assert.deepEqual(read({ shares: "" }).errors, { shares: "請輸入數字" });
+  assert.deepEqual(read({ fee: "-1" }).errors, { fee: "不可為負數" });
+  assert.deepEqual(read({ fee: "1.5" }).errors, { fee: "須為整數" });
+  assert.deepEqual(read({ tax: "abc" }).errors, { tax: "請輸入數字" });
+  assert.deepEqual(read({ price: "0" }).errors, { price: "須大於 0" });
+  assert.deepEqual(read({ price: "-3" }).errors, { price: "須大於 0" });
   // full-width digits are accepted
   assert.deepEqual(read({ date: "２００８-０５-１４", price: "４５．５" }).fill, { date: "2008-05-14", shares: 2000, price: 45.5, fee: 64, tax: 136 });
 });
@@ -146,7 +146,7 @@ test("one invalid row stops the whole batch: nothing is sent", async () => {
   const r = await F.submit(offered, inputs, s.env);
   assert.equal(s.calls.length, 0);
   assert.equal(s.reloads(), 0);
-  assert.deepEqual(r.errors, { "sell:2403": { fee: "要填數字" } });
+  assert.deepEqual(r.errors, { "sell:2403": { fee: "請輸入數字" } });
   const next = F.after(offered, inputs, r, ctx);
   assert.equal(next.close, false);
   assert.deepEqual(next.errors, r.errors);
@@ -211,7 +211,7 @@ test("after an unknown answer the line says what the re-read ledger holds, and a
   assert.deepEqual([r.posted, r.failed.outcome, r.failed.found], [1, "unknown", true]);
   const next = F.after(offered, inputs, r, ctx);
   assert.equal(next.close, false);
-  assert.deepEqual(next.lines, ["已重新讀取帳本：這次記下 2 筆"]);
+  assert.deepEqual(next.lines, ["已重新讀取帳本：本次記錄 2 筆"]);
   assert.ok(!next.rows.some((x) => x.id === "sell:2401"));
   // the part sale still on the list starts again from the list's numbers, not from what was sent
   assert.deepEqual(next.inputs["sell:2303"], { date: ctx.today, shares: "800", price: "", fee: "", tax: "" });
@@ -222,7 +222,7 @@ test("after an unknown answer the line says what the re-read ledger holds, and a
   assert.equal(r2.failed.found, false);
   const again = F.after(offered, inputs, r2, ctx);
   // the step that was not written: the server's own line follows (D5)
-  assert.deepEqual(again.lines, ["已重新讀取帳本：這次記下 1 筆", "凌陽 2401：internal error: OSError"]);
+  assert.deepEqual(again.lines, ["已重新讀取帳本：本次記錄 1 筆", "凌陽 2401：internal error: OSError"]);
   assert.deepEqual(again.inputs["sell:2401"], { ...offered[1].fields, ...sellFill });
 });
 
@@ -232,7 +232,7 @@ async function secondPress(next) {
   await F.submit(next.rows, next.inputs, again.env);
   return again.calls.map((c) => c.body.code);
 }
-const UNREAD = "無法重新讀取帳本，這次記了哪些還不確定";
+const UNREAD = "無法重新讀取帳本，本次記錄結果尚未確認";
 
 test("when the re-read itself fails nothing is claimed and no sent row can be sent again", async () => {
   const inputs = inputsOf(offered, { "sell:2303": sellFill, "sell:2401": sellFill });
@@ -306,9 +306,9 @@ test("a fill of a list row is dated after the row's own first day, not after the
   assert.ok(read("2008-05-14").fill);
   assert.ok(read("2008-05-13").fill);
   assert.ok(read("2008-05-07").fill);
-  assert.deepEqual(read("2008-05-06").errors, { date: "要晚於 5/6" });
-  assert.deepEqual(read("2008-05-15").errors, { date: "不能晚於今天" });
-  assert.deepEqual(read("2008-2-3").errors, { date: "格式 YYYY-MM-DD" });
+  assert.deepEqual(read("2008-05-06").errors, { date: "須晚於 5/6" });
+  assert.deepEqual(read("2008-05-15").errors, { date: "不可晚於今日" });
+  assert.deepEqual(read("2008-2-3").errors, { date: "格式為 YYYY-MM-DD" });
 });
 
 test("week: a waiting buy is dated after the day it was ticked, a sale after its breach, 0050 any day up to today (R34)", () => {
@@ -320,14 +320,14 @@ test("week: a waiting buy is dated after the day it was ticked, a sale after its
   // buy:1102 was ticked on the list of 2007-12-31
   assert.equal(byId["buy:1102"].item.signal_date, "2007-12-31");
   assert.ok(read("buy:1102", "2008-01-01", buyFill).fill);
-  assert.deepEqual(read("buy:1102", "2007-12-31", buyFill).errors, { date: "要晚於 2007/12/31" });
+  assert.deepEqual(read("buy:1102", "2007-12-31", buyFill).errors, { date: "須晚於 2007/12/31" });
   // sell:1104 first broke its line on the list day itself
   assert.equal(byId["sell:1104"].item.signal_date, "2008-01-01");
-  assert.deepEqual(read("sell:1104", "2008-01-01", sellFill).errors, { date: "要晚於 1/1" });
+  assert.deepEqual(read("sell:1104", "2008-01-01", sellFill).errors, { date: "須晚於 1/1" });
   assert.ok(read("sell:1104", "2008-01-02", sellFill).fill);
   // the 0050 row has no lower bound
   for (const day of ["2008-01-02", "2008-01-01", "2007-12-31", "2007-06-01"]) assert.ok(read("core", day, buyFill).fill, day);
-  assert.deepEqual(read("core", "2008-01-03", buyFill).errors, { date: "不能晚於今天" });
+  assert.deepEqual(read("core", "2008-01-03", buyFill).errors, { date: "不可晚於今日" });
 });
 
 test("the evening of the list day: a carried row is dated today, a row first listed today cannot be (ruling R34)", () => {
@@ -341,8 +341,8 @@ test("the evening of the list day: a carried row is dated today, a row first lis
   assert.equal(byId["sell:2301"].fields.date, "2008-05-13");
   assert.deepEqual(read("sell:2301").fill, { date: "2008-05-13", shares: 1000, price: 45.5, fee: 64, tax: 136 });
   assert.equal(byId["sell:2304"].fields.date, "");
-  assert.deepEqual(read("sell:2304").errors, { date: "格式 YYYY-MM-DD" });
-  assert.deepEqual(read("sell:2304", "2008-05-13").errors, { date: "要晚於 5/13" });
+  assert.deepEqual(read("sell:2304").errors, { date: "格式為 YYYY-MM-DD" });
+  assert.deepEqual(read("sell:2304", "2008-05-13").errors, { date: "須晚於 5/13" });
   // the 0050 row: empty on the list day, any day up to today accepted
   assert.equal(byId.core.fields.date, "");
   assert.ok(read("core", "2008-05-13", { price: "67.8", fee: "20" }).fill);
@@ -381,14 +381,14 @@ test("the submit fetches the server's today again and checks against it (a dialo
   // without the fresh read the old today refuses the date
   const stale = fakeServer();
   Object.assign(stale.env, { data: first, ctx: ctxOf(first) });
-  assert.deepEqual((await F.submit(rows, inputs, stale.env)).errors, { "sell:2301": { date: "不能晚於今天" } });
+  assert.deepEqual((await F.submit(rows, inputs, stale.env)).errors, { "sell:2301": { date: "不可晚於今日" } });
   // the read fails: nothing is sent, the line is shown, what was typed stays
   const off = fakeServer();
-  Object.assign(off.env, { data: first, ctx: ctxOf(first), freshToday: async () => ({ today: null, reopen: false, lines: ["連不上本機伺服器"] }) });
+  Object.assign(off.env, { data: first, ctx: ctxOf(first), freshToday: async () => ({ today: null, reopen: false, lines: ["無法連線至本機伺服器"] }) });
   const r3 = await F.submit(rows, inputs, off.env);
   assert.equal(off.calls.length, 0);
   const next = F.after(rows, inputs, r3, ctxOf(first));
-  assert.deepEqual([next.close, next.lines, next.inputs], [false, ["連不上本機伺服器"], inputs]);
+  assert.deepEqual([next.close, next.lines, next.inputs], [false, ["無法連線至本機伺服器"], inputs]);
 });
 
 test("everything accepted: the dialog closes", async () => {
@@ -413,4 +413,81 @@ test("submit is ignored while a post is pending", async () => {
   await Promise.all([a, b]);
   assert.equal(s.calls.length, 2);
   assert.equal(s.reloads(), 1);
+});
+
+// ---- recording one trade from its own row (the Today page's inspector, and the dialog limited to one row)
+
+test("only: the one row of that id, or none when the list no longer has it", () => {
+  assert.deepEqual(F.rows(acted, ctx, "sell:2401"), offered.filter((r) => r.id === "sell:2401"));
+  assert.equal(F.rows(acted, ctx, "sell:2401").length, 1);
+  assert.deepEqual(F.rows(acted, ctx, "core").map((r) => r.id), ["core"]);
+  // a done row, a skipped row and an id that never was: nothing to record
+  for (const id of ["sell:2301", "sell:2302", "sell:9999", ""]) assert.deepEqual(F.rows(acted, ctx, id), []);
+  // no id: every row, as before
+  for (const all of [undefined, null]) assert.deepEqual(F.rows(acted, ctx, all), offered);
+});
+
+test("a form of one row: an empty form is not 'nothing to send', its empty fields are its errors", () => {
+  const [row] = F.rows(acted, ctx, "sell:2401");
+  assert.equal(F.read({ ...row.fields }, row, ctx), null);
+  assert.deepEqual(F.read({ ...row.fields }, row, ctx, true), { errors: { price: "請輸入數字", fee: "請輸入數字", tax: "請輸入數字" } });
+  assert.deepEqual(F.read({ ...row.fields, ...sellFill }, row, ctx, true), F.read({ ...row.fields, ...sellFill }, row, ctx));
+  const [core] = F.rows(acted, ctx, "core");
+  assert.deepEqual(Object.keys(F.read({ ...core.fields }, core, ctx, true).errors), ["price", "fee"]);
+});
+
+test("one row submitted empty with must: nothing is posted, the errors come back and the form stays", async () => {
+  const s = fakeServer();
+  const rows = F.rows(acted, ctx, "sell:2401");
+  const inputs = inputsOf(rows);
+  const result = await F.submit(rows, inputs, { ...s.env, must: true });
+  assert.equal(s.calls.length, 0);
+  assert.equal(s.reloads(), 0);
+  assert.deepEqual(result.errors, { "sell:2401": { price: "請輸入數字", fee: "請輸入數字", tax: "請輸入數字" } });
+  const next = F.after(rows, inputs, result, ctx, "sell:2401");
+  assert.deepEqual([next.close, next.lines, next.errors], [false, [], result.errors]);
+  assert.deepEqual(next.rows, rows);
+});
+
+test("one row recorded: only that row is posted, with the event the dialog would send, and the form closes", async () => {
+  const s = fakeServer();
+  const rows = F.rows(acted, ctx, "sell:2401");
+  const inputs = inputsOf(rows, { "sell:2401": sellFill });
+  const result = await F.submit(rows, inputs, { ...s.env, must: true });
+  assert.equal(s.calls.length, 1);
+  // the same event as the same row typed the same way in the dialog of every row
+  const all = fakeServer();
+  await F.submit(offered, inputsOf(offered, { "sell:2401": sellFill }), all.env);
+  assert.deepEqual(s.calls, all.calls);
+  assert.equal(s.reloads(), 1);
+  assert.deepEqual(F.after(rows, inputs, result, ctx, "sell:2401").close, true);
+});
+
+test("one row refused: the lines name the stock and the rows rebuilt from the re-read are that row alone", async () => {
+  const s = fakeServer({ 1: { status: 409, problems: ["帳上沒有這麼多股"] } });
+  const rows = F.rows(acted, ctx, "sell:2401");
+  const inputs = inputsOf(rows, { "sell:2401": sellFill });
+  const result = await F.submit(rows, inputs, { ...s.env, must: true });
+  const next = F.after(rows, inputs, result, ctx, "sell:2401");
+  assert.equal(next.close, false);
+  assert.deepEqual(next.lines, ["凌陽 2401：帳上沒有這麼多股"]);
+  assert.deepEqual(next.rows.map((r) => r.id), ["sell:2401"]);
+  // what was typed is kept: the row was not recorded
+  assert.deepEqual(next.inputs["sell:2401"], inputs["sell:2401"]);
+  // without `only` the same result rebuilds every row (the dialog of all rows)
+  assert.deepEqual(F.after(rows, inputs, result, ctx).rows.map((r) => r.id), offered.map((r) => r.id));
+});
+
+test("one row whose answer is unknown and which the re-read no longer lists: no row is left to send again", async () => {
+  const afterData = structuredClone(acted);
+  afterData["/api/view"].items = afterData["/api/view"].items.filter((i) => i.id !== "sell:2401");
+  afterData["/api/view"].done = [...afterData["/api/view"].done, "sell:2401"];
+  const s = fakeServer({ 1: { status: 500 }, after: afterData });
+  const rows = F.rows(acted, ctx, "sell:2401");
+  const inputs = inputsOf(rows, { "sell:2401": sellFill });
+  const result = await F.submit(rows, inputs, { ...s.env, must: true });
+  const next = F.after(rows, inputs, result, ctx, "sell:2401");
+  assert.equal(next.close, false);
+  assert.deepEqual(next.rows, []);
+  assert.ok(next.lines.length > 0);
 });

@@ -158,7 +158,7 @@ test("no stock held: one line; no list: the book with a dash for every market fi
   for (const name of ["setup", "nodata"]) {
     const vm = vmOf(name);
     assert.deepEqual(vm.stocks, [], name);
-    assert.equal(vm.noStocks, "沒有持有個股", name);
+    assert.equal(vm.noStocks, "未持有個股", name);
     assert.equal(vm.core, null, name);
     assert.equal(vm.hasDay, false, name);
     assert.equal(vm.cash, "0", name);
@@ -228,7 +228,7 @@ test("detail facts: a notice, the sell line and the crowd warning with their fig
   const facts = detail("1103", f.series["1103"], f).facts;
   assert.deepEqual(facts.map((x) => x.title), ["賣出線", "營收", "注意股與處置股", "擁擠警示"]);
   const [exit, revenue, notices, crowd] = facts;
-  assert.deepEqual(exit.rows, [["賣出線", "83.05"], ["離賣出線", "+3.6%"], ["等級", "通過"]]);
+  assert.deepEqual(exit.rows, [["賣出線", "83.05"], ["距賣出線", "+3.6%"], ["等級", "通過"]]);
   for (const x of facts) assert.deepEqual(Object.keys(x), ["title", "rows"]);
   // a month, not the raw "2007-11" (D8); no today given: the month alone, as md() does
   assert.deepEqual(revenue.rows, [["月份", "11 月"], ["營收百分位", "—"], ["創 12 個月新高", "—"], ["等級", "通過"]]);
@@ -243,7 +243,7 @@ test("detail facts: an OTC stock's crowd warning and 0050 carry no caveat", () =
   const week = fixture("week");
   const core = detail("0050", week.series["0050"], week).facts;
   assert.deepEqual(core.map((x) => x.title), ["營收", "注意股與處置股"]);
-  assert.deepEqual(core[1].rows, [["注意股與處置股", "沒有"]]);
+  assert.deepEqual(core[1].rows, [["注意股與處置股", "無"]]);
   const coreVm = vmOf("week", "0050").detail;
   assert.equal(coreVm.caveats, undefined);
 });
@@ -252,7 +252,7 @@ test("detail facts: a sold stock shows its buy-back condition, not a sell line",
   const f = fixture("week");
   const facts = detail("1102", f.series["1102"], f, f.today).facts;
   assert.deepEqual(facts.map((x) => x.title), ["買回", "營收", "注意股與處置股"]);
-  assert.deepEqual(facts[0].rows, [["條件成立", "2007/12/31"], ["還剩交易日", "118"], ["窗口結束", "—"], ["等級", "參考"]]);
+  assert.deepEqual(facts[0].rows, [["條件成立", "2007/12/31"], ["剩餘交易日", "118"], ["窗口結束", "—"], ["等級", "參考"]]);
 });
 
 test("detail facts: without a list there is nothing to show", () => {
@@ -350,7 +350,7 @@ test("two lots of one code: the detail lists each lot's breach and whether it wa
   const d = build(f, { today: f.today, code: "1103" }).detail;
   assert.deepEqual(d.lots.map((l) => [l.lot, l.breach, l.atEntry]), [["open-2", "2007/12/31", "否"], ["b-2007-12-27-1103", "1/1", "是"]]);
   const exit = detail("1103", null, f).facts[0];
-  assert.deepEqual(exit.rows.map(([k]) => k), ["賣出線", "離賣出線", "等級"]);
+  assert.deepEqual(exit.rows.map(([k]) => k), ["賣出線", "距賣出線", "等級"]);
 });
 
 test("a later year's today: every day on the page carries its year (ruling R25)", () => {

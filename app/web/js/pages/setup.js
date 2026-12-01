@@ -49,7 +49,7 @@ function field(key, value, label, set, inputmode) {
 
 // ---- the two choices, with the Settings page's figures beside each option
 
-// Each option is named with its group (個股占比 20%, 長期趨勢規則 開): the radios sit in a table, so a screen reader
+// Each option is named with its group (個股占比 20%, 長期趨勢規則 啟用): the radios sit in a table, so a screen reader
 // does not always say the group's name.
 function radio(group, value, labelText, checked, onchange) {
   const el = h("input", { type: "radio", name: group, value, "data-key": `${group}:${value}`, onchange,
@@ -105,7 +105,7 @@ function addButton(list, label, blank) {
       list.push(blank());
       draw(`${label}[${list.length - 1}].${label === "holdings" ? "code" : "key"}`);
     },
-    // two buttons read 加一列: each says what it adds
+    // two buttons read 新增一列: each says what it adds
     "aria-label": U.addRowOf(label === "holdings" ? U.section.holdings : U.section.others),
   }, icon("plus"), U.addRow);
 }

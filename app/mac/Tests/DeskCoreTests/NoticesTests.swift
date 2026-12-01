@@ -64,7 +64,7 @@ final class NoticesTests: XCTestCase {
         let (_, m) = Notices.afterRun(status: status(kind: "provisional", open: 3, choose: 1), today: "2026-12-01", memory: NoticeMemory())
         let (n, m2) = Notices.afterRun(status: status(kind: "final", open: 0, choose: 0, changed: true), today: "2026-12-02", memory: m)
         XCTAssertEqual(n, [.changed(day: "2026-12-02", open: 0, choose: 0)])
-        XCTAssertEqual(Notices.text(n[0], today: "2026-12-02").body, "12/2 開盤沒有操作")
+        XCTAssertEqual(Notices.text(n[0], today: "2026-12-02").body, "12/2 開盤無操作")
         XCTAssertEqual(m2.toldOpen, 0)
     }
 
@@ -150,12 +150,12 @@ final class NoticesTests: XCTestCase {
         XCTAssertEqual(t(.items(day: "2026-12-02", open: 3, choose: 2, final: false)), ["12/2 開盤有 3 筆操作", "2 檔候選待選，暫定"])
         XCTAssertEqual(t(.items(day: "2026-12-02", open: 3, choose: 0, final: true)), ["12/2 開盤有 3 筆操作", "正式"])
         XCTAssertEqual(t(.items(day: "2026-12-02", open: 0, choose: 2, final: false)), ["12/2 開盤有 2 檔候選待選", "暫定"])
-        XCTAssertEqual(t(.changed(day: "2026-12-02", open: 3, choose: 0)), ["正式清單和昨晚的暫定清單不同", "12/2 開盤有 3 筆操作"])
-        XCTAssertEqual(t(.changed(day: "2026-12-02", open: 0, choose: 2)), ["正式清單和昨晚的暫定清單不同", "12/2 開盤有 2 檔候選待選"])
-        XCTAssertEqual(t(.changed(day: "2026-12-02", open: 0, choose: 0)), ["正式清單和昨晚的暫定清單不同", "12/2 開盤沒有操作"])
-        XCTAssertEqual(t(.failing(through: "2026-11-27")), ["資料連續兩天更新失敗", "上市資料到 11/27"])
+        XCTAssertEqual(t(.changed(day: "2026-12-02", open: 3, choose: 0)), ["正式清單與昨晚的暫定清單不同", "12/2 開盤有 3 筆操作"])
+        XCTAssertEqual(t(.changed(day: "2026-12-02", open: 0, choose: 2)), ["正式清單與昨晚的暫定清單不同", "12/2 開盤有 2 檔候選待選"])
+        XCTAssertEqual(t(.changed(day: "2026-12-02", open: 0, choose: 0)), ["正式清單與昨晚的暫定清單不同", "12/2 開盤無操作"])
+        XCTAssertEqual(t(.failing(through: "2026-11-27")), ["資料連續兩天更新失敗", "上市資料至 11/27"])
         XCTAssertEqual(t(.failing(through: nil)), ["資料連續兩天更新失敗", ""])
-        XCTAssertEqual(t(.stopped), ["紀錄核對不合，已停止更新", ""])
+        XCTAssertEqual(t(.stopped), ["紀錄核對不符，已停止更新", ""])
         XCTAssertEqual(t(.items(day: "garbage", open: 1, choose: 0, final: true))[0], "garbage 開盤有 1 筆操作")
         XCTAssertEqual(t(.items(day: "2026-01-09", open: 1, choose: 0, final: true))[0], "1/9 開盤有 1 筆操作")
     }

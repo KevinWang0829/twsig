@@ -2,6 +2,7 @@
 // action. DOM only: what is sent and what is shown afterwards is decided by model/fills.js and model/actions.js.
 // Each returns the dialog's promise; the page puts focus back afterwards. Each reads the server's today before it
 // opens (app.ready: it does not open when that read fails) and again before it builds its events (ruling R31).
+// fillField is the one field of a fill, shared with the Today page's inspector (its form of one row).
 import { T } from "../text.js";
 import { h, clear } from "../ui/dom.js";
 import { dialog } from "../ui/dialog.js";
@@ -12,8 +13,10 @@ import * as A from "../model/actions.js";
 
 // ---- recording fills
 
-function field(row, name, value, error, ids) {
-  const id = `fill-${ids.n++}`;
+// One field of a row's fill: its 14px label over its input, the phrase of a mistake under it. ids: {n, prefix} (a
+// counter and what the ids start with, so two forms on screen never share an id).
+export function fillField(row, name, value, error, ids) {
+  const id = `${ids.prefix || "fill"}-${ids.n++}`;
   const input = h("input", {
     type: "text",
     name: `${row.id}.${name}`,
@@ -34,11 +37,13 @@ function field(row, name, value, error, ids) {
   };
 }
 
-export async function fillDialog(app, data) {
+// options.only: a row's id; the dialog then offers that row alone (recording one trade from its own row).
+export async function fillDialog(app, data, options = {}) {
   if (!(await app.ready())) return false;
   const ctx = { today: app.today };
+  const only = typeof options.only === "string" ? options.only : undefined;
   let current = data;
-  let rows = fills.rows(current, ctx);
+  let rows = fills.rows(current, ctx, only);
   let inputs = Object.fromEntries(rows.map((r) => [r.id, { ...r.fields }]));
   let inputEls = {};
   const body = h("div", { class: "fills" });
@@ -49,7 +54,7 @@ export async function fillDialog(app, data) {
     clear(body).append(...rows.map((row) => {
       inputEls[row.id] = {};
       const fields = Object.keys(row.fields).map((name) => {
-        const f = field(row, name, inputs[row.id][name], errors[row.id] && errors[row.id][name], ids);
+        const f = fillField(row, name, inputs[row.id][name], errors[row.id] && errors[row.id][name], ids);
         inputEls[row.id][name] = f.input;
         return f.el;
       });
@@ -84,7 +89,7 @@ export async function fillDialog(app, data) {
         } finally {
           readOnly(false);
         }
-        const next = fills.after(rows, inputs, result, ctx);
+        const next = fills.after(rows, inputs, result, ctx, only);
         if (next.close) return null;
         if (result.reread) current = result.data;
         rows = next.rows;

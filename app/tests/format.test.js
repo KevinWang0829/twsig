@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { DASH, money, shares, price, fixed2, pct, signed, dayTitle, md, hasYear, parseNumber, parseCode } from "../web/js/format.js";
+import { DASH, money, signedMoney, shares, price, fixed2, pct, signed, dayTitle, md, hasYear, parseNumber, parseCode } from "../web/js/format.js";
 
 test("the dash", () => {
   assert.equal(DASH, "—");
@@ -16,6 +16,16 @@ test("money rounds to the dollar with thousands separators and a real minus sign
   assert.equal(money(0), "0");
   assert.equal(money(-0.4), "0");                 // rounds to zero: no sign
   assert.equal(money(999.4), "999");
+});
+
+test("a signed amount: + above zero, the real minus below, no sign when it rounds to zero", () => {
+  assert.equal(signedMoney(50000), "+50,000");
+  assert.equal(signedMoney(-11043.1), "−11,043");
+  assert.equal(signedMoney(0), "0");
+  assert.equal(signedMoney(0.4), "0");
+  assert.equal(signedMoney(-0.4), "0");
+  assert.equal(signedMoney(0.5), "+1");
+  for (const none of [null, undefined, NaN, Infinity, "5"]) assert.equal(signedMoney(none), DASH);
 });
 
 test("shares are whole numbers with thousands separators", () => {

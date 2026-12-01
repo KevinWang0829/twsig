@@ -80,7 +80,7 @@ final class RunnerTests: XCTestCase {
         XCTAssertEqual(subcommands(), ["anchor"])
         XCTAssertEqual(report.outcome, "stopped")
         XCTAssertEqual(report.guardLines, ["expected: the log has 2 lines, fewer than 3"])
-        XCTAssertEqual(notifier.posts, [["紀錄核對不合，已停止更新", ""]])
+        XCTAssertEqual(notifier.posts, [["紀錄核對不符，已停止更新", ""]])
         XCTAssertEqual(signal.count, 0)
     }
 
@@ -224,7 +224,7 @@ final class RunnerTests: XCTestCase {
         runner.enqueue(status: 2, stderr: "boom\n")
         let report = sut.run(now: now)
         XCTAssertEqual(report.outcome, "failed")
-        XCTAssertEqual(report.notices, [["資料連續兩天更新失敗", "上市資料到 11/27"]])
+        XCTAssertEqual(report.notices, [["資料連續兩天更新失敗", "上市資料至 11/27"]])
     }
 
     func testForceWithSkipRuleRunsDaily() throws {

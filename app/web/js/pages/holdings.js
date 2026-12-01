@@ -48,7 +48,7 @@ function sectionLines(name, lines) {
   if (place && lines.length) place.append(...lines.map(problemLine));
 }
 
-// A stock with its marks (未測, 自己管) beside the name, in secondary text. The marks are never cut (ruling R23): when
+// A stock with its marks (未測, 自行管理) beside the name, in secondary text. The marks are never cut (ruling R23): when
 // the cell is too narrow for them they move to a second line, and only the name gives up room (ellipsis, title).
 function stockCell(s, marks) {
   const shown = marks.filter(Boolean);

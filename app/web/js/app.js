@@ -229,7 +229,7 @@ function noList(withButton) {
     withButton ? h("button", { type: "button", class: "btn-neutral", onclick: () => makeList() }, T.makeList) : null);
 }
 
-// 算出清單: the run without downloading (docs/本機介面.md section 7 step 2.4), then a re-read. While its run goes the
+// 產生清單: the run without downloading (docs/本機介面.md section 7 step 2.4), then a re-read. While its run goes the
 // button is not drawn (the line stays) and focus is on the heading; it stays there whether a list came or not.
 const makeList = guard(async () => {
   if (isRunning()) return;

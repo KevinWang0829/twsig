@@ -127,8 +127,8 @@ test("nothing typed: only the ack, and no recalculation", async () => {
 test("a bad amount or share count is an error and nothing is built", () => {
   const fields = A.ackFields(action, week["/api/book"]);
   assert.deepEqual(A.ackEvents(action, fields, { amount: "-5", lots: { "open-2": "1.5" } }, today).errors,
-    { amount: "要大於 0", lots: { "open-2": "要是大於 0 的整數" } });
-  assert.deepEqual(A.ackEvents(action, fields, { amount: "x", lots: {} }, today).errors, { amount: "要填數字" });
+    { amount: "須大於 0", lots: { "open-2": "須為大於 0 的整數" } });
+  assert.deepEqual(A.ackEvents(action, fields, { amount: "x", lots: {} }, today).errors, { amount: "請輸入數字" });
 });
 
 test("a step that fails stops the rest; what was recorded is still recalculated, and the page re-reads", async () => {
@@ -180,9 +180,9 @@ test("after a failed confirm the recorded steps leave the dialog and the lines s
   const refused = await A.send(built.events, fakeServer({ 3: { status: 400, problems: ["ack: x"] } }).env);
   assert.deepEqual(A.ackAfter(built.events, refused), { close: false, lines: ["ack: x"], dividend: true, lots: ["open-2"] });
   const unknown = await A.send(built.events, fakeServer({ 2: { status: 500 } }).env);
-  assert.deepEqual(A.ackAfter(built.events, unknown), { close: false, lines: ["已重新讀取帳本：這次記下 1 筆"], dividend: false, lots: ["open-2"] });
+  assert.deepEqual(A.ackAfter(built.events, unknown), { close: false, lines: ["已重新讀取帳本：本次記錄 1 筆"], dividend: false, lots: ["open-2"] });
   const blind = await A.send(built.events, fakeServer({ 2: { status: 500 }, after: null }).env);
-  assert.deepEqual(A.ackAfter(built.events, blind), { close: false, lines: ["無法重新讀取帳本，這次記了哪些還不確定"], dividend: true, lots: ["open-2"] });
+  assert.deepEqual(A.ackAfter(built.events, blind), { close: false, lines: ["無法重新讀取帳本，本次記錄結果尚未確認"], dividend: true, lots: ["open-2"] });
   const ok = await A.send(built.events, fakeServer().env);
   assert.equal(A.ackAfter(built.events, ok).close, true);
 });
@@ -196,7 +196,7 @@ test("a set_shares accepted and the dividend refused: no ack, one recalc, a re-r
   assert.deepEqual(A.ackAfter(built.events, out), { close: false, lines: ["dividend: refused"], dividend: false, lots: ["open-2"] });
 });
 
-const UNREAD = "無法重新讀取帳本，這次記了哪些還不確定";
+const UNREAD = "無法重新讀取帳本，本次記錄結果尚未確認";
 
 test("the confirm flow with a ledger that could not be re-read drops the unknown step", async () => {
   const fields = A.ackFields(action, week["/api/book"]);
@@ -306,7 +306,7 @@ test("a date typed full-width is read as the same day", () => {
 test("a date with a lower bound is later than it; the phrase names the bound's day (ruling R34)", () => {
   assert.deepEqual(A.check.date("2008-01-01", today, "2007-12-31"), { value: "2008-01-01" });
   assert.deepEqual(A.check.date("2007-12-31", today, "2007-12-31"), { error: T.check.after("2007/12/31") });
-  assert.deepEqual(A.check.date("2008-01-01", today, "2008-01-01"), { error: "要晚於 1/1" });
+  assert.deepEqual(A.check.date("2008-01-01", today, "2008-01-01"), { error: "須晚於 1/1" });
   assert.deepEqual(A.check.date("2007-01-01", today, null), { value: "2007-01-01" });
   assert.deepEqual(A.check.date("2008-01-03", today, "2007-12-31"), { error: T.check.future });
 });

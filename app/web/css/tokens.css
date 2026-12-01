@@ -19,6 +19,8 @@
   --hover: #141414;
   --buy: #FF453A;
   --sell: #32D74B;
+  /* a 1px line that relates two parts of a page (the Today page's band, summary and inspector) */
+  --hairline: color-mix(in srgb, var(--text) 12%, transparent);
 
   --space-1: 4px;
   --space-2: 8px;

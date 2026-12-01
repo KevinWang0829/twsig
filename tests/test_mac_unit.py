@@ -237,6 +237,11 @@ def test_desk_app_hidden_shows_the_demo_page_and_quits_on_sigterm(desk, tmp_path
                 break
             time.sleep(0.2)
         assert any(line.startswith("page ") for line in lines), lines
+        # the preparing state said what it was doing at each step; its bar only went forward, to the end
+        progress = [line.split(" ", 2) for line in lines if line.startswith("progress ")]
+        assert [label for _, _, label in progress] == ["正在檢查環境", "正在核對紀錄", "正在啟動", "正在啟動"], lines
+        fractions = [float(fraction) for _, fraction, _ in progress]
+        assert fractions == sorted(fractions) and fractions[0] == 0 and fractions[-1] == 1, lines
         children = subprocess.run(["pgrep", "-P", str(app.pid)], capture_output=True, text=True).stdout.split()
         assert len(children) == 1, children
         child = int(children[0])

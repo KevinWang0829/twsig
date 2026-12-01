@@ -5,7 +5,7 @@ import * as scorecard from "../web/js/model/scorecard.js";
 import * as candidates from "../web/js/model/candidates.js";
 import { T } from "../web/js/text.js";
 
-const { build, endpoints, cut, TOP } = scorecard;
+const { build, endpoints, cut, TOP, gapOf, account } = scorecard;
 const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8"));
 const ctxOf = (f) => ({ today: f.today });
 const vmOf = (name) => {
@@ -59,11 +59,13 @@ test("week: the account against 0050, with the flows listed", () => {
   const vm = vmOf("week");
   assert.equal(vm.none, "");
   const a = vm.account;
-  // the engine's two amounts for the last day, side by side, and nothing made from them
-  assert.deepEqual([a.day, a.from, a.value, a.benchmark], ["1/1", "從 2007/12/24 起", "1,285,239", "1,291,599"]);
-  assert.equal(a.asOf, "算到 1/1 那一次執行");
+  // the engine's two amounts for the last day, side by side; the one thing made from them is their gap (ruling 16
+  // of the design's section 二十一, which amends R24)
+  assert.deepEqual([a.day, a.from, a.value, a.benchmark], ["1/1", "自 2007/12/24 起", "1,285,239", "1,291,599"]);
+  assert.deepEqual(a.gap, { amount: "−6,360", pct: "−0.49%", side: "behind" });
+  assert.equal(a.asOf, "計算至 1/1 的更新");
   assert.equal(a.provisional, "");
-  assert.deepEqual(Object.keys(a).sort(), ["asOf", "benchmark", "chart", "day", "flows", "from", "provisional", "value"]);
+  assert.deepEqual(Object.keys(a).sort(), ["asOf", "benchmark", "chart", "day", "flows", "from", "gap", "provisional", "value"]);
   const f = fixture("week")["/api/scorecard"].account;
   assert.deepEqual(a.chart.marks, []);
   assert.deepEqual(a.chart.points, f.dates.map((date, i) => ({ date, price: f.value[i], line: f.benchmark[i] })));
@@ -79,8 +81,8 @@ test("the flows: a deposit, a withdrawal and a holding recorded after the first 
   ];
   assert.deepEqual(build(f, ctxOf(f)).account.flows, [
     { day: "2007/12/27", kind: "存入", code: "", amount: "50,000" },
-    { day: "2007/12/28", kind: "提出", code: "", amount: "−20,000" },
-    { day: "2007/12/31", kind: "之後才記的持股", code: "2330", amount: "300,000" },
+    { day: "2007/12/28", kind: "提領", code: "", amount: "−20,000" },
+    { day: "2007/12/31", kind: "事後補記的持股", code: "2330", amount: "300,000" },
   ]);
 });
 
@@ -89,12 +91,14 @@ test("an account without days: both amounts are a dash and there is no chart", (
   f["/api/scorecard"].account = { dates: [], value: [], benchmark: [], flows: [] };
   const a = build(f, ctxOf(f)).account;
   assert.deepEqual([a.day, a.from, a.value, a.benchmark, a.chart, a.flows], ["", "", "—", "—", null, []]);
-  assert.equal(a.asOf, "算到 1/1 那一次執行");
+  // nothing to compare: no gap
+  assert.equal(a.gap, null);
+  assert.equal(a.asOf, "計算至 1/1 的更新");
 });
 
 test("first: one account day is two amounts and no chart (a single point draws no line)", () => {
   const a = vmOf("first").account;
-  assert.deepEqual([a.day, a.from], ["5/13", "從 5/13 起"]);
+  assert.deepEqual([a.day, a.from], ["5/13", "自 5/13 起"]);
   assert.notEqual(a.value, "—");
   assert.equal(a.chart, null);
 });
@@ -107,49 +111,79 @@ test("provisional data is marked only when the scorecard's day is the current pr
   const f = copy("trouble");
   f["/api/view"].plan_date = "2007-12-07";
   assert.equal(build(f, ctxOf(f)).account.provisional, "");
-  assert.equal(build(f, ctxOf(f)).account.asOf, "算到 12/6 那一次執行");
+  assert.equal(build(f, ctxOf(f)).account.asOf, "計算至 12/6 的更新");
   const g = copy("trouble");
   g["/api/view"] = null;
   assert.equal(build(g, ctxOf(g)).account.provisional, "");
 });
 
-test("the vm holds no difference and no share: the engine's amounts and counts as given", () => {
+test("the vm holds no difference and no share but the account's gap: the engine's amounts and counts as given", () => {
   for (const name of SCENARIOS) {
     const vm = vmOf(name);
-    for (const k of keys(vm)) assert.doesNotMatch(k, /^(diff|difference|delta|ahead|ratio|share|pct|percent|rate)$|Share$|Ratio$|Diff$/, `${name}: ${k}`);
+    // the account's gap to 0050 is the one figure the model makes (R24 as amended); everything else is as given
+    const rest = vm.none ? vm : { ...vm, account: { ...vm.account, gap: null } };
+    for (const k of keys(rest)) assert.doesNotMatch(k, /^(diff|difference|delta|ahead|ratio|share|pct|percent|rate)$|Share$|Ratio$|Diff$/, `${name}: ${k}`);
     if (vm.none) continue;
     for (const s of strings([vm.account.value, vm.account.benchmark, vm.sources])) assert.doesNotMatch(s, /%/, name);
+    if (vm.account.gap) assert.deepEqual(Object.keys(vm.account.gap), ["amount", "pct", "side"], name);
   }
+});
+
+test("the gap to 0050: the difference of the two figures, signed, over the benchmark, and which side it is on", () => {
+  assert.deepEqual(gapOf(2185042.08, 2196085.18), { amount: "−11,043", pct: "−0.50%", side: "behind" });
+  assert.deepEqual(gapOf(1050000, 1000000), { amount: "+50,000", pct: "+5.00%", side: "ahead" });
+  // even: the amount rounds to 0 元 (no sign, and the pages give it no colour)
+  assert.deepEqual(gapOf(1000000, 1000000), { amount: "0", pct: "0.00%", side: "even" });
+  assert.deepEqual(gapOf(1000000.4, 1000000), { amount: "0", pct: "0.00%", side: "even" });
+  assert.deepEqual(gapOf(999999.6, 1000000), { amount: "0", pct: "0.00%", side: "even" });
+  // a small gap keeps its side though its share rounds to nothing
+  assert.deepEqual(gapOf(209466, 209460), { amount: "+6", pct: "0.00%", side: "ahead" });
+  // a figure that is not known: no gap, never one made from 0
+  for (const [v, b] of [[null, 1000], [1000, null], [undefined, undefined], [NaN, 1000], [1000, "1000"]]) assert.equal(gapOf(v, b), null);
+  // a benchmark that is not above 0 has no share to give
+  assert.deepEqual(gapOf(1000, 0), { amount: "+1,000", pct: "—", side: "ahead" });
+});
+
+test("the account's gap is made from the last day's two figures; a day without one of them has none", () => {
+  const f = copy("week");
+  const acc = f["/api/scorecard"].account;
+  const last = acc.dates.length - 1;
+  assert.deepEqual(build(f, ctxOf(f)).account.gap, gapOf(acc.value[last], acc.benchmark[last]));
+  acc.benchmark[last] = null;
+  assert.equal(build(f, ctxOf(f)).account.gap, null);
+  assert.equal(account(f, ctxOf(f)).gap, null);
+  // one day of record: the two figures start equal
+  assert.equal(vmOf("first").account.gap.side, "even");
 });
 
 test("a sale done one session late, a skipped one and a self-managed one read as such", () => {
   const vm = vmOf("week");
   assert.deepEqual(vm.sales.map(saleRow), [
-    ["1104", "環泥", "1/1", "150", "100", ["—"], "還沒做", "0.0%", "0.0%", "", ""],
-    ["2403", "友尚", "2007/12/26", "46.3", "1,065", ["—"], "自己管", "−0.1%", "+0.3%", "之後沒有更高", "清單是事後才寫的"],
-    ["2401", "凌陽", "2007/12/24", "46.33", "200", ["2007/12/26・200 股・46.2"], "照做・晚 1 天・略過 1 次", "−0.2%", "+0.5%", "之後沒有更高", ""],
+    ["1104", "環泥", "1/1", "150", "100", ["—"], "未執行", "0.0%", "0.0%", "", ""],
+    ["2403", "友尚", "2007/12/26", "46.3", "1,065", ["—"], "自行管理", "−0.1%", "+0.3%", "其後未走高", "清單為事後補寫"],
+    ["2401", "凌陽", "2007/12/24", "46.33", "200", ["2007/12/26・200 股・46.2"], "已執行・延後 1 天・略過 1 次", "−0.2%", "+0.5%", "其後未走高", ""],
   ]);
-  assert.equal(vm.heads.higher, "到 1/1 的收盤");
+  assert.equal(vm.heads.higher, "至 1/1 收盤");
   const acted = vmOf("acted");
   const byCode = Object.fromEntries(acted.sales.map((r) => [r.code, r]));
-  assert.equal(byCode["2301"].result, "照做");            // the next session: not late
+  assert.equal(byCode["2301"].result, "已執行");            // the next session: not late
   assert.deepEqual(byCode["2301"].fills, ["5/14・1,000 股・46"]);
-  assert.equal(byCode["2302"].result, "還沒做・略過 1 次");
+  assert.equal(byCode["2302"].result, "未執行・略過 1 次");
   // several fills, one per line
   const f = copy("week");
   f["/api/scorecard"].items[0].fills = [{ date: "2007-12-26", price: 46.2, shares: 100 }, { date: "2007-12-27", price: 47, shares: 100 }];
   assert.deepEqual(build(f, ctxOf(f)).sales.find((r) => r.code === "2401").fills, ["2007/12/26・100 股・46.2", "2007/12/27・100 股・47"]);
   // higher true
-  assert.equal(vmOf("full").sales.find((r) => r.code === "1101").higher, "之後更高");
+  assert.equal(vmOf("full").sales.find((r) => r.code === "1101").higher, "其後走高");
 });
 
 test("week: the purchases with their source, who ticked them, the fill against the open and 0050", () => {
   const vm = vmOf("week");
   assert.deepEqual(vm.buys.map(buyRow), [
-    ["2301", "光寶科", "1/1", "新候選", "還在等", "—", "—", "0.0%", "0.0%", "", ""],
-    ["2302", "麗正", "1/1", "新候選", "還在等", "—", "—", "0.0%", "0.0%", "", ""],
-    ["1102", "亞泥", "2007/12/31", "買回", "還在等・自動勾選", "—", "—", "+1.0%", "+0.1%", "贏", ""],
-    ["2403", "友尚", "2007/12/25", "點子・朋友", "買了", "2007/12/26・46.32", "0.0%", "−0.1%", "+0.3%", "沒贏", ""],
+    ["2301", "光寶科", "1/1", "新候選", "等待中", "—", "—", "0.0%", "0.0%", "", ""],
+    ["2302", "麗正", "1/1", "新候選", "等待中", "—", "—", "0.0%", "0.0%", "", ""],
+    ["1102", "亞泥", "2007/12/31", "買回", "等待中・自動勾選", "—", "—", "+1.0%", "+0.1%", "優於", ""],
+    ["2403", "友尚", "2007/12/25", "點子・朋友", "已買進", "2007/12/26・46.32", "0.0%", "−0.1%", "+0.3%", "未優於", ""],
   ]);
   // how the returns are counted is on the Help page
   assert.equal(vm.buysNote, undefined);
@@ -158,18 +192,18 @@ test("week: the purchases with their source, who ticked them, the fill against t
 test("no_slot is worded as the rules giving no place, never as a missed buy", () => {
   const vm = vmOf("full");
   assert.deepEqual(vm.buys.map((r) => [r.code, r.day, r.source, r.result]), [
-    ["1102", "1/1", "買回", "規則沒有給名額"],
-    ["2301", "1/1", "新候選", "規則沒有給名額"],
-    ["2302", "1/1", "新候選", "規則沒有給名額"],
-    ["1102", "2007/12/25", "買回", "過期・自動勾選"],
+    ["1102", "1/1", "買回", "規則未給名額"],
+    ["2301", "1/1", "新候選", "規則未給名額"],
+    ["2302", "1/1", "新候選", "規則未給名額"],
+    ["1102", "2007/12/25", "買回", "已過期・自動勾選"],
   ]);
   for (const r of vm.buys.slice(0, 3)) {
-    for (const s of strings(r)) assert.doesNotMatch(s, /錯過|沒買|沒勾|過期|取消/);
+    for (const s of strings(r)) assert.doesNotMatch(s, /錯過|未買進|未勾選|過期|取消/);
   }
   // the other words of a purchase
   const f = copy("week");
   const b = f["/api/scorecard"].items[4];
-  for (const [status, by, word] of [["unpicked", "user", "取消勾選"], ["not_picked", null, "沒勾"], ["expired", "draw", "過期・抽籤"], ["bought", "user", "買了"]]) {
+  for (const [status, by, word] of [["unpicked", "user", "取消勾選"], ["not_picked", null, "未勾選"], ["expired", "draw", "已過期・抽籤"], ["bought", "user", "已買進"]]) {
     b.status = status;
     b.by = by;
     assert.equal(build(f, ctxOf(f)).buys.find((r) => r.code === "1102").result, word, status);
@@ -204,14 +238,14 @@ test("an item whose list day is in record.late is marked", () => {
   f["/api/scorecard"].record.late = ["2007-12-25", "2008-01-01"];
   const late = build(f, ctxOf(f));
   assert.deepEqual(late.buys.filter((r) => r.late).map((r) => [r.code, r.late]),
-    [["2301", "清單是事後才寫的"], ["2302", "清單是事後才寫的"], ["2403", "清單是事後才寫的"]]);
+    [["2301", "清單為事後補寫"], ["2302", "清單為事後補寫"], ["2403", "清單為事後補寫"]]);
   assert.deepEqual(late.sales.filter((r) => r.late).map((r) => r.code), ["1104"]);
 });
 
 test("null since is a dash with no beat word, never 0 and never counted", () => {
   const acted = vmOf("acted");
   const b = acted.buys.find((r) => r.code === "2330");
-  assert.deepEqual([b.name, b.named, b.stock, b.core, b.beat, b.source, b.result], ["2330", false, "—", "—", "", "點子・同事", "還在等"]);
+  assert.deepEqual([b.name, b.named, b.stock, b.core, b.beat, b.source, b.result], ["2330", false, "—", "—", "", "點子・同事", "等待中"]);
   const f = copy("week");
   f["/api/scorecard"].items[0].since = null;
   f["/api/scorecard"].items[3].since = null;
@@ -250,13 +284,13 @@ test("a name of \"\" or null shows the code alone", () => {
 });
 
 test("the record: counts as data, the late and missing days, a restarted record", () => {
-  assert.deepEqual(vmOf("week").record, { problems: [], counts: "7 天・11 行", lines: ["晚寫的日子 2007/12/26"] });
+  assert.deepEqual(vmOf("week").record, { problems: [], counts: "7 天・11 行", lines: ["延後寫入的日期 2007/12/26"] });
   assert.deepEqual(vmOf("full").record, { problems: [], counts: "8 天・9 行", lines: [] });
   assert.deepEqual(vmOf("behind").record, { problems: [], counts: "2 天・2 行", lines: ["補寫 2 天"] });
   const f = copy("week");
   Object.assign(f["/api/scorecard"].record, { backfilled: 1, late: ["2007-12-26", "2007-12-27"], missing: ["2007-12-28"], restarted: true });
   assert.deepEqual(build(f, ctxOf(f)).record.lines,
-    ["補寫 1 天", "晚寫的日子 2007/12/26、2007/12/27", "漏掉的交易日 2007/12/28", "接續過的紀錄"]);
+    ["補寫 1 天", "延後寫入的日期 2007/12/26、2007/12/27", "缺漏的交易日 2007/12/28", "曾接續的紀錄"]);
 });
 
 test("trouble: the record's problems are listed as written", () => {
@@ -270,7 +304,7 @@ test("trouble: the record's problems are listed as written", () => {
 
 test("no scorecard yet: one line", () => {
   for (const name of ["setup", "nodata", "nodownload"]) assert.deepEqual(vmOf(name), { none: T.noScorecard }, name);
-  assert.equal(T.noScorecard, "還沒有成績單");
+  assert.equal(T.noScorecard, "尚無成績單");
 });
 
 test("first, changed and quiet: no items, no sources, no ideas", () => {
@@ -279,7 +313,7 @@ test("first, changed and quiet: no items, no sources, no ideas", () => {
     assert.deepEqual([vm.sales, vm.buys, vm.sources, vm.ideas], [[], [], [], { bought: [], notBought: [] }], name);
   }
   const changed = vmOf("changed");
-  assert.deepEqual(changed.buys.map(buyRow), [["2305", "全友", "11/20", "新候選", "還在等・自動勾選", "—", "—", "0.0%", "0.0%", "", ""]]);
+  assert.deepEqual(changed.buys.map(buyRow), [["2305", "全友", "11/20", "新候選", "等待中・自動勾選", "—", "—", "0.0%", "0.0%", "", ""]]);
   assert.equal(changed.account.provisional, "");
 });
 
@@ -310,13 +344,13 @@ test("newest first by list day, ties by code; the newest 50 of a long list, all 
   assert.equal(TOP, 50);
   const shown = cut(vm.sales, false);
   assert.deepEqual(shown.rows, vm.sales.slice(0, 50));
-  assert.equal(shown.toggle, "看全部（60 筆）");
-  assert.deepEqual(cut(vm.sales, true), { rows: vm.sales, toggle: "只看最新 50 筆" });
+  assert.equal(shown.toggle, "顯示全部（60 筆）");
+  assert.deepEqual(cut(vm.sales, true), { rows: vm.sales, toggle: "僅顯示最新 50 筆" });
   assert.deepEqual(cut(vm.sales.slice(0, 50), false), { rows: vm.sales.slice(0, 50), toggle: "" });
   // the ranking keeps its own words through the shared cut
   const ranks = Array.from({ length: 51 }, (_, i) => ({ code: String(i) }));
-  assert.equal(candidates.cut(ranks, false).toggle, "看全部（51 檔）");
-  assert.equal(candidates.cut(ranks, true).toggle, "只看前 50 名");
+  assert.equal(candidates.cut(ranks, false).toggle, "顯示全部（51 檔）");
+  assert.equal(candidates.cut(ranks, true).toggle, "僅顯示前 50 名");
 });
 
 test("no model text is NaN or null", () => {
@@ -341,20 +375,20 @@ test("scorecard.js imports without a DOM", () => {
 test("R25: the scorecard's days carry their year unless it is today's", () => {
   const f = copy("week");
   const later = build(f, { today: "2009-06-01" });
-  assert.deepEqual([later.account.day, later.account.from, later.account.asOf], ["2008/1/1", "從 2007/12/24 起", "算到 2008/1/1 那一次執行"]);
+  assert.deepEqual([later.account.day, later.account.from, later.account.asOf], ["2008/1/1", "自 2007/12/24 起", "計算至 2008/1/1 的更新"]);
   assert.equal(later.account.flows[0].day, "2007/12/27");
-  assert.equal(later.heads.higher, "到 2008/1/1 的收盤");
+  assert.equal(later.heads.higher, "至 2008/1/1 收盤");
   assert.deepEqual(later.sales.map((r) => r.day), ["2008/1/1", "2007/12/26", "2007/12/24"]);
   assert.deepEqual(later.sales.find((r) => r.code === "2401").fills, ["2007/12/26・200 股・46.2"]);
   assert.deepEqual(later.buys.map((r) => r.day), ["2008/1/1", "2008/1/1", "2007/12/31", "2007/12/25"]);
   assert.equal(later.buys.find((r) => r.code === "2403").fill, "2007/12/26・46.32");
   assert.deepEqual(later.ideas.notBought.map((r) => r.day), ["2007/12/25", "2007/12/25"]);
-  assert.deepEqual(later.record.lines, ["晚寫的日子 2007/12/26"]);
+  assert.deepEqual(later.record.lines, ["延後寫入的日期 2007/12/26"]);
   const t = copy("trouble");
   assert.equal(build(t, { today: "2009-06-01" }).account.provisional, "暫定資料，2007/12/6");
   // the fixture's own today (2008-01-02): this year's days are month/day, last year's carry the year
   const vm = vmOf("week");
-  assert.deepEqual([vm.account.day, vm.account.from], ["1/1", "從 2007/12/24 起"]);
+  assert.deepEqual([vm.account.day, vm.account.from], ["1/1", "自 2007/12/24 起"]);
 });
 
 test("R26: a period of no length shows the engine's 0.0% and no verdict word", () => {
@@ -364,18 +398,18 @@ test("R26: a period of no length shows the engine's 0.0% and no verdict word", (
   // full: the three no_slot rows are on 1/1, the scorecard's day; the expired one (12/25) keeps its word
   const full = vmOf("full");
   assert.deepEqual(full.buys.map((r) => [r.code, r.day, r.beat]),
-    [["1102", "1/1", ""], ["2301", "1/1", ""], ["2302", "1/1", ""], ["1102", "2007/12/25", "贏"]]);
+    [["1102", "1/1", ""], ["2301", "1/1", ""], ["2302", "1/1", ""], ["1102", "2007/12/25", "優於"]]);
   // acted: every sale was listed on 5/13, the scorecard's day
   assert.ok(vmOf("acted").sales.every((r) => r.higher === ""));
   // week: 1104 listed on the day has none; 2401 and 2403 (listed days before) keep theirs
   const week = vmOf("week");
-  assert.deepEqual(week.sales.map((r) => [r.code, r.higher]), [["1104", ""], ["2403", "之後沒有更高"], ["2401", "之後沒有更高"]]);
+  assert.deepEqual(week.sales.map((r) => [r.code, r.higher]), [["1104", ""], ["2403", "其後未走高"], ["2401", "其後未走高"]]);
   // a bought purchase counts from its fill's day, not its list day
   const f = copy("week");
   f["/api/scorecard"].items[3].fill.date = "2008-01-01";
   assert.equal(build(f, ctxOf(f)).buys.find((r) => r.code === "2403").beat, "");
   // one session old: the word stays
-  assert.equal(week.buys.find((r) => r.code === "1102").beat, "贏");
+  assert.equal(week.buys.find((r) => r.code === "1102").beat, "優於");
 });
 
 test("a bought purchase keeps its fill's day in the result cell for narrow windows", () => {
@@ -384,34 +418,34 @@ test("a bought purchase keeps its fill's day in the result cell for narrow windo
   assert.ok(week.buys.filter((r) => r.code !== "2403").every((r) => r.fillDay === ""));
 });
 
-test("a partly filled sale lists its fills, keeps its status word, and puts 晚 n 天 by the first fill", () => {
+test("a partly filled sale lists its fills, keeps its status word, and puts 延後 n 天 by the first fill", () => {
   const f = copy("week");
   const s = f["/api/scorecard"].items[1];   // 2403, self
   s.fills = [{ date: "2007-12-28", price: 47, shares: 500 }, { date: "2007-12-31", price: 48, shares: 100 }];
   s.sessions_late = 1;
   let r = build(f, ctxOf(f)).sales.find((x) => x.code === "2403");
-  assert.equal(r.result, "自己管");
-  assert.deepEqual(r.fills, ["2007/12/28（晚 1 天）・500 股・47", "2007/12/31・100 股・48"]);
+  assert.equal(r.result, "自行管理");
+  assert.deepEqual(r.fills, ["2007/12/28（延後 1 天）・500 股・47", "2007/12/31・100 股・48"]);
   // the trace kept in the result cell once the fill column drops: the fills' shares as given, never summed (R24)
-  assert.equal(r.soldShares, "已賣 500+100 股");
+  assert.equal(r.soldShares, "已賣出 500+100 股");
   s.status = "open";
   s.sessions_late = 0;
   r = build(f, ctxOf(f)).sales.find((x) => x.code === "2403");
-  assert.equal(r.result, "還沒做");
+  assert.equal(r.result, "未執行");
   assert.deepEqual(r.fills, ["2007/12/28・500 股・47", "2007/12/31・100 股・48"]);
-  assert.equal(r.soldShares, "已賣 500+100 股");
+  assert.equal(r.soldShares, "已賣出 500+100 股");
   s.fills = [{ date: "2007-12-28", price: 47, shares: 1065.5 }];
-  assert.equal(build(f, ctxOf(f)).sales.find((x) => x.code === "2403").soldShares, "已賣 1,065.5 股");
-  // done keeps 晚 n 天 with the result words and the fill plain
+  assert.equal(build(f, ctxOf(f)).sales.find((x) => x.code === "2403").soldShares, "已賣出 1,065.5 股");
+  // done keeps 延後 n 天 with the result words and the fill plain
   const done = vmOf("week").sales.find((x) => x.code === "2401");
-  assert.deepEqual([done.result, done.fills, done.soldShares], ["照做・晚 1 天・略過 1 次", ["2007/12/26・200 股・46.2"], ""]);
+  assert.deepEqual([done.result, done.fills, done.soldShares], ["已執行・延後 1 天・略過 1 次", ["2007/12/26・200 股・46.2"], ""]);
   // a sale with no fill has no trace
   assert.ok(vmOf("week").sales.filter((x) => x.code !== "2401").every((x) => x.soldShares === ""));
 });
 
 test("the sales' return heads say they start at the list day's close", () => {
-  assert.equal(T.scorecard.sinceList, "清單日收盤起");
-  assert.equal(vmOf("week").heads.higher, "到 1/1 的收盤");
+  assert.equal(T.scorecard.sinceList, "自清單日收盤起");
+  assert.equal(vmOf("week").heads.higher, "至 1/1 收盤");
 });
 
 test("each table says whether any of its days carries a year (so every row's day column is the same width)", () => {

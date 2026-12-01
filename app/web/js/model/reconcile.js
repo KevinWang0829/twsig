@@ -135,7 +135,7 @@ export function setCash(data, ctx) {
   });
 }
 
-// ---- 存入／提出: a deposit or a withdrawal (negative). The page does not hold back a withdrawal larger than the
+// ---- 存入／提領: a deposit or a withdrawal (negative). The page does not hold back a withdrawal larger than the
 // cash: the server accepts it and the book's cash goes below zero, as the broker's may.
 
 export function cash(data, ctx) {
@@ -219,7 +219,7 @@ export function other(data, ctx) {
   });
 }
 
-// ---- 記一筆自己買賣: a buy or a sale of my own (a sale only of a code the book holds), on its trade date
+// ---- 記錄自行買賣: a buy or a sale of my own (a sale only of a code the book holds), on its trade date
 
 export function trade(data, ctx) {
   const held = new Set(list(bookOf(data).lots).filter(obj).map((l) => l.code));
@@ -313,7 +313,7 @@ export function voidLine(data, ctx, seq, label = null) {
   });
 }
 
-// ---- 更正接手時的帳: a holding, cash or another asset as it was on the takeover day, dated that day
+// ---- 更正接手帳目: a holding, cash or another asset as it was on the takeover day, dated that day
 
 // The newest live entry dated after `day` that sets the figure a takeover-day entry of `values` would change (a later
 // 對帳現金 for cash, a later 其他資產 of the same key): it decides the present figure, so the dialog says so.

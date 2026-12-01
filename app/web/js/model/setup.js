@@ -8,7 +8,7 @@
 //   nodata --retry--> downloading
 //   ready | refused --submit--> submitting --answered--> listing | refused (4xx: nothing written) | unknown
 //   unknown checking --reread--> unknown written (the ledger has lines: 繼續 only) | ready (nothing written) |
-//     unknown unread (the ledger could not be read: 再讀一次 only)
+//     unknown unread (the ledger could not be read: 重新讀取 only)
 //   unknown written --continue--> listing; unknown unread --reread-again--> unknown checking
 //   listing --listed--> done
 // POST /api/setup is sent only from `submitting`, which only ready and refused reach: once an answer is unknown the

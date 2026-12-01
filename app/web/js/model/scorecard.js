@@ -1,16 +1,19 @@
 // The Scorecard page: the account against "the same money all in 0050", every sale and purchase the lists asked
 // for and what the user did about each, the four counts of each source, the ideas, and the notification record.
 // Pure: no DOM, no clock. Every amount, count and return is the engine's (GET /api/scorecard, docs/本機介面.md
-// section 5) shown as given: no difference, ratio or share is made here (ruling R24). A null is "not known": a
-// dash, never 0, and a beat or higher word is then left out.
+// section 5) shown as given: no difference, ratio or share is made here (ruling R24), with one exception decided
+// later (docs/2026-11-28-Mac桌面軟體-design.md section 二十一, ruling 16): the account's gap to 0050, the difference
+// of the engine's own two figures of the last day. A null is "not known": a dash, never 0, and a beat or higher
+// word is then left out.
 //
 //   build(data, ctx) -> {none: text} (no scorecard yet) | {
 //     none: "",
-//     account: {day, from, value, benchmark, asOf, provisional, chart: {points, marks, axis} | null,
+//     account: {day, from, value, benchmark, gap, asOf, provisional, chart: {points, marks, axis} | null,
 //       flows: [{day, kind, code, amount}]},
+//       gap: gapOf of the last day's two figures,
 //     sources: [{name, bought, boughtBeat, notBought, notBoughtBeat}],
 //     sales: [{code, name, named, listedOn, day, close, shares, fills: [text], soldShares, result, stock, core, higher,
-//       late}]  fills: day・shares 股・price each; soldShares: 已賣 <each fill's shares as given, joined by +> 股 for a
+//       late}]  fills: day・shares 股・price each; soldShares: 已賣出 <each fill's shares as given, joined by +> 股 for a
 //       sale not done that has fills (kept in the result cell once the fill column drops), else "",
 //     buys: [{code, name, named, planDate, day, source, result, fillDay, fill, vsOpen, stock, core, beat, late}],
 //     heads: {higher},
@@ -20,13 +23,17 @@
 //     (every sale, purchase and idea also carries href: its stock's detail view, model/links.js, or null)
 //     record: {problems: [line as received], counts, lines: [text]},
 //   }
+//   gapOf(value, benchmark) -> null (either figure is not known) | {amount, pct, side}: value − benchmark as a
+//     signed amount, that difference over the benchmark as a signed percentage with two decimals (a dash when the
+//     benchmark is not above 0), and side "ahead" | "behind" | "even" (even: the amount rounds to 0 元). The pages
+//     colour the two texts by side, the Taiwan convention: ahead red, behind green, even none.
 //   cut(rows, all) -> {rows, toggle}: the newest TOP rows of a table unless `all` (model/cut.js).
 // Every day carries its year unless it is the year of ctx.today (ruling R25). A period of no length (its start day
-// is the scorecard's own day) shows the engine's returns and no 贏 / 沒贏 / 之後更高 word (ruling R26): only the two
+// is the scorecard's own day) shows the engine's returns and no 優於 / 未優於 / 其後走高 word (ruling R26): only the two
 // dates are compared, never the figures.
 import { linker } from "./links.js";
 import { T } from "../text.js";
-import { DASH, money, price, shares, signed, md, hasYear } from "../format.js";
+import { DASH, money, signedMoney, price, shares, signed, md, hasYear } from "../format.js";
 import { TOP, cutRows } from "./cut.js";
 
 // /api/day: its ranking tells which stocks have a detail view to open (model/links.js)
@@ -94,6 +101,13 @@ function flowOf(f, today) {
   return { day: md(f.date, today), kind, code: f.kind === "open" ? str(f.code) : "", amount: money(f.amount) };
 }
 
+export function gapOf(value, benchmark) {
+  if (!isNumber(value) || !isNumber(benchmark)) return null;
+  const amount = value - benchmark;
+  const side = Math.round(Math.abs(amount)) === 0 ? "even" : amount > 0 ? "ahead" : "behind";
+  return { amount: signedMoney(amount), pct: benchmark > 0 ? signed(amount / benchmark, 2) : DASH, side };
+}
+
 function accountOf(sc, view, today) {
   const a = obj(sc.account) || {};
   const dates = list(a.dates);
@@ -106,6 +120,7 @@ function accountOf(sc, view, today) {
     from: dates.length ? S.from(md(dates[0], today)) : "",
     value: money(at(value, last)),
     benchmark: money(at(benchmark, last)),
+    gap: gapOf(at(value, last), at(benchmark, last)),
     asOf: S.asOf(md(sc.date, today)),
     provisional: provisionalOf(sc, view, today),
     // one day draws no line: the two amounts stand alone
@@ -119,8 +134,8 @@ function accountOf(sc, view, today) {
   };
 }
 
-// The account as the Today page shows it: the scorecard's own account (the same figures and chart), or null when
-// there is no scorecard yet.
+// The account as the Today page shows it: the scorecard's own account (the same figures, gap and chart), or null
+// when there is no scorecard yet.
 export function account(data, ctx) {
   const sc = obj(data && data["/api/scorecard"]);
   return sc ? accountOf(sc, obj(data["/api/view"]), ctx ? ctx.today : undefined) : null;
@@ -158,8 +173,8 @@ function lateSet(record) {
   return new Set(list(record && record.late).filter((d) => typeof d === "string"));
 }
 
-// A sale's fills, one per line. A sale not done (還沒做, 自己管) may still have fills: its 晚 n 天 goes beside the first
-// fill's day; a done sale carries it with 照做 in the result words.
+// A sale's fills, one per line. A sale not done (未執行, 自行管理) may still have fills: its 延後 n 天 goes beside the first
+// fill's day; a done sale carries it with 已執行 in the result words.
 function fillsOf(item, today) {
   const late = item.status !== "done" && isNumber(item.sessions_late) && item.sessions_late > 0 ? item.sessions_late : null;
   return list(item.fills).filter(obj).map((f, i) => S.fillShares(

@@ -231,7 +231,7 @@ test("a rate is typed and shown with every decimal it needs, never rounded in th
   assert.equal(vmOf(f).fees[0].value, "0.001425%");
 });
 
-test("a fee is recorded in two steps: the change as data, then 確定修改", () => {
+test("a fee is recorded in two steps: the change as data, then 確認修改", () => {
   const f = fixture("week");
   const form = feeForm("fee_rate", f, { today: f.today });
   const typed = { value: "0.0855" };

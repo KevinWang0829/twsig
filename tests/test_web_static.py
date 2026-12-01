@@ -178,25 +178,52 @@ def test_spacing_properties_include_scroll_margin_and_padding():
     assert not SPACING_PROP.match("border-top") and not SPACING_PROP.match("font-size")
 
 
+# Text is 14px, 16px or 18px. The two display figures of the Today page are the only other sizes, each in its one
+# rule: the account's total (32px) and the figure that leads a view of the inspector (24px).
+TEXT_SIZES = {"14px", "16px", "18px"}
+DISPLAY_SIZES = {".acct-value": "32px", ".insp-figure": "24px"}
+
+
+def font_sizes(css: str):
+    """(selectors, value) of every font-size declaration in a stripped css text."""
+    for selectors, block in re.findall(r"([^{}]+)\{([^{}]*)\}", css):
+        for prop, value in declarations("{" + block + "}"):
+            if prop == "font-size":
+                yield selectors.strip(), value
+
+
+def size_problems(css: str) -> list:
+    """The font sizes that are neither a text size nor a display size in the rule it belongs to."""
+    return [(sel, value) for sel, value in font_sizes(css) if value not in TEXT_SIZES and DISPLAY_SIZES.get(sel) != value]
+
+
+def test_the_size_check_catches_planted_sizes():
+    planted = (".a { font-size: 16px } .acct-value { font-size: 32px; } .b { font-size: 32px } .insp-figure { font-size: 32px }"
+               " @media (min-width: 1440px) { .c { font-size: 20px; } } .d, .acct-value { font-size: 32px }")
+    assert size_problems(planted) == [(".b", "32px"), (".insp-figure", "32px"), (".c", "20px"), (".d, .acct-value", "32px")]
+
+
 def test_css_spacing_is_on_the_4px_grid_and_sizes_are_the_three_allowed():
     known, seen = tokens(), 0
     assert "--space-1" in known and "--radius-s" in known
     for f in files(".css"):
         text = code(f)
+        assert size_problems(text) == [], f.name
         for prop, value in declarations(text):
             if SPACING_PROP.match(prop):
                 assert spacing_problems(value, known) == [], (f.name, prop, value)
                 seen += 1
             elif RADIUS_PROP.match(prop):
                 assert radius_problems(value, known) == [], (f.name, prop, value)
-            elif prop == "font-size":
-                assert value in {"14px", "16px", "18px"}, (f.name, value)
             elif prop == "font":
                 assert not re.search(r"\d(px|r?em|pt|%)", value), (f.name, "use font-size, not the font shorthand")
             assert "gradient" not in value, (f.name, prop, value)
             assert prop != "text-shadow", f.name
         assert "gradient" not in text, f.name
     assert seen
+    # each display size is used, once
+    used = [(sel, v) for sel, v in font_sizes(code(WEB / "css" / "app.css")) if v not in TEXT_SIZES]
+    assert sorted(used) == sorted(DISPLAY_SIZES.items())
 
 
 # ---- colours
@@ -347,27 +374,119 @@ def test_only_the_page_scrolls():
     assert "el.page.scrollTop = 0" in code(WEB / "js" / "app.js")
 
 
-def test_today_is_one_column_in_a_window_and_two_columns_in_a_wide_one():
+def today_css():
+    """app.css as (the rules outside the wide-window query, the rules inside it)."""
+    css = code(WEB / "css" / "app.css")
+    blocks = re.findall(r"@media \(min-width: 1440px\) \{(.*?)\n\}", css, re.S)
+    assert len(blocks) == 1, "one wide-window block"
+    return css.replace(blocks[0], ""), blocks[0]
+
+
+def test_today_is_one_column_in_a_window_and_two_panes_in_a_wide_one():
     css = code(WEB / "css" / "app.css")
     js = code(WEB / "js" / "pages" / "today.js")
-    # the two groups are not boxes in a window: their sections are placed in reading order
-    wide = re.search(r"@media \(min-width: 1440px\) \{(.*?)\n\}", css, re.S).group(1)
-    base = css.replace(wide, "")
+    base, wide = today_css()
+    # in a window: one column, no panes side by side, nothing sticky
     assert rule(base, ".today").get("display") == "flex" and rule(base, ".today").get("flex-direction") == "column"
-    assert rule(base, ".today-main").get("display") == "contents" and rule(base, ".today-side").get("display") == "contents"
-    names = ("list", "actions", "after", "slots", "market", "account")
-    assert [rule(base, f".t-{n}").get("order") for n in names] == ["1", "2", "3", "4", "5", "6"]
-    for n in names:
-        assert f'section("{n}", ' in js, n
-    # in a wide window: what is to do, and a 368px column of what it looks like
-    assert rule(wide, ".today").get("display") == "grid"
-    assert rule(wide, ".today").get("grid-template-columns") == "minmax(0, 1fr) 368px"
-    assert rule(wide, ".today-main").get("display") == "block" and rule(wide, ".today-side").get("display") == "block"
-    assert js.index('class: "today-main"') < js.index('section("list"') < js.index('section("slots"') \
-        < js.index('class: "today-side"') < js.index('section("after"') < js.index('section("account"')
-    # 1440px is wider than every table rule's window, so no table rule and the two columns ever meet
+    assert not {"display", "grid-template-columns"} & set(rule(base, ".today-panes"))
+    assert rule(base, ".today-insp") == {} and "sticky" not in base
+    # the page in its order of importance: the account band, the list, what waits, the candidates, the market strip
+    # of a window, and the inspector beside the main pane
+    marks = ('"t-account charted"', 'class: "today-panes"', 'class: "today-main"', 'section("list", ', 'section("actions", ',
+             'section("slots", ', 'section("market", ', "page.aside));")
+    places = [js.index(m) for m in marks]
+    assert places == sorted(places), places
+    # in a wide window: the main pane and a 432px inspector, separated by one hairline as high as the taller of them
+    panes = rule(wide, ".today-panes")
+    assert panes.get("display") == "grid" and panes.get("grid-template-columns") == "minmax(0, 1fr) 432px"
+    assert panes.get("align-items") == "start" and panes.get("position") == "relative"
+    line = rule(wide, ".today-panes::before")
+    assert (line.get("position"), line.get("top"), line.get("bottom"), line.get("right"), line.get("width")) == ("absolute", "0", "0", "432px", "1px")
+    assert line.get("background") == "var(--hairline)"
+    # the inspector stays in view while the page (the one element that scrolls) moves the main pane
+    insp = rule(wide, ".today-insp")
+    assert insp.get("position") == "sticky" and insp.get("top") == "0"
+    assert not {"overflow", "overflow-y", "height", "max-height"} & set(insp)
+    # the page chooses the layout by the same breakpoint as the stylesheet, and draws again when it is crossed
+    assert 'const WIDE = "(min-width: 1440px)";' in js
+    assert "matchMedia(WIDE).matches" in js and 'matchMedia(WIDE).addEventListener("change"' in js
+    assert 'page.aside = page.wide ? h("aside", { class: "today-insp", "aria-label": W.inspector }) : null;' in js
+    assert 'page.wide ? null : section("market", marketStrip(vm))' in js
+    # the market's chart is read only for the inspector; a window's strip has none
+    strip = js[js.index("function marketStrip"):js.index("function lead(")]
+    assert "figures(" in strip and "/api/market" not in strip and "plot(" not in strip
+    # 1440px is wider than every table rule's window, so no table rule and the two panes ever meet
     widths = [int(w) for w in re.findall(r"@media \(max-width: (\d+)px\)", css)]
     assert widths and max(widths) < 1440
+
+
+def test_the_account_band_leads_the_today_page():
+    js = code(WEB / "js" / "pages" / "today.js")
+    base, wide = today_css()
+    # full width, closed by a hairline; the value is the page's one large figure and a link to the Scorecard
+    assert rule(base, ".t-account").get("border-bottom") == "1px solid var(--hairline)"
+    value = rule(base, ".acct-value")
+    assert (value.get("font-size"), value.get("line-height"), value.get("font-weight")) == ("32px", "40px", "600")
+    assert 'h("a", { class: "acct-figure", href: "#/scorecard"' in js
+    # a window: the value at the left and the make-up at the right of one line, the chart under them, 120px high
+    top = rule(base, ".acct-top")
+    assert top.get("display") == "flex" and top.get("justify-content") == "space-between"
+    assert rule(base, ".acct-plot").get("height") == "120px"
+    # a wide window: the value over the make-up in a 400px column, the chart at the right, 152px high
+    assert rule(wide, ".t-account.charted").get("grid-template-columns") == "400px minmax(0, 1fr)"
+    assert rule(wide, ".acct-top").get("display") == "block" and rule(wide, ".acct-plot").get("height") == "152px"
+    # the gap: red ahead, green behind (the Taiwan convention), no colour of its own otherwise
+    assert rule(base, ".gap.ahead").get("color") == "var(--buy)" and rule(base, ".gap.behind").get("color") == "var(--sell)"
+    assert "color" not in rule(base, ".gap") and ".gap.even" not in base
+    # the same two colours tint the area between the two lines, at 18%; the chart is drawn with it, without figures
+    assert rule(base, ".chart-band.ahead").get("fill") == "color-mix(in srgb, var(--buy) 18%, transparent)"
+    assert rule(base, ".chart-band.behind").get("fill") == "color-mix(in srgb, var(--sell) 18%, transparent)"
+    assert "{ gap: true }" in js and "{ plain: true, fit: true, ...options }" in js
+    chart = code(WEB / "js" / "ui" / "chart.js")
+    assert chart.index('class: "chart-band') < chart.index('class: "chart-line"') < chart.index('class: "chart-price"')
+
+
+def test_the_hairline_is_one_token_used_in_three_places():
+    assert tokens().get("--hairline") == "color-mix(in srgb, var(--text) 12%, transparent)"
+    css = code(WEB / "css" / "app.css")
+    users = [sel.strip() for sel, block in re.findall(r"([^{}]+)\{([^{}]*)\}", css) if "var(--hairline)" in block]
+    assert users == [".t-account", ".list-summary", ".today-panes::before"]
+    assert rule(css, ".list-summary").get("border-top") == "1px solid var(--hairline)"
+
+
+def test_the_today_pages_one_primary_button_is_the_inspectors_record():
+    pages = WEB / "js" / "pages"
+    js = code(pages / "today.js")
+    # one primary button in the page's code: the submit of the form that records the selected row
+    assert len(re.findall(r'class: "btn"', js)) == 1
+    form = js[js.index("function recordForm"):js.index("function stockView")]
+    assert 'type: "submit", class: "btn", "data-key": "insp:record"' in form and "T.fill.open" in form
+    # it is drawn only for a selection that can be recorded, and only where there is an inspector
+    assert "v.record ? recordForm(v, form) : null" in js
+    # the button at the right of the heading records every row and is a neutral one
+    assert 'class: "btn-neutral", "data-key": "fill", onclick: () => openFills(vm.data) }, vm.fill)' in js
+    # the rows shared with the Candidates page and the page's dialogs add none (a dialog's submit is its own)
+    for name in ("candidate-rows.js", "today-dialogs.js"):
+        assert 'class: "btn"' not in code(pages / name), name
+
+
+def test_a_row_of_the_today_page_is_selected_by_click_or_key_and_says_so():
+    js = code(WEB / "js" / "pages" / "today.js")
+    css = code(WEB / "css" / "app.css")
+    # focusable, Enter or Space, aria-selected; a click on a control inside the row is the control's
+    assert 'row.setAttribute("tabindex", "0");' in js and 'event.key === "Enter" || event.key === " "' in js
+    assert 'row.setAttribute("aria-selected", page.sel === key ? "true" : "false");' in js
+    assert 'event.target.closest("a, button, input, .act") !== null' in js
+    # Escape clears it; the selected row keeps the hover ground
+    assert 'event.key !== "Escape"' in js
+    hover = [sel for sel, block in re.findall(r"([^{}]+)\{([^{}]*)\}", css) if "background: var(--hover)" in block
+             and '.today .row[aria-selected="true"]' in [x.strip() for x in sel.split(",")]]
+    assert len(hover) == 1 and ".today .row:not(.head):hover" in hover[0]
+    # the selection and what was typed are kept across a re-read by the model's rule
+    assert "selectionOf(vm, page.sel)" in js
+    # in a window a row that can be recorded opens the dialog for that row alone
+    assert "openFills(vm.data, row.id, `row:${row.key}`)" in js
+    assert "fills.rows(current, ctx, only)" in code(WEB / "js" / "pages" / "today-dialogs.js")
 
 
 def test_share_bars_are_greys_told_apart_by_lightness():
@@ -378,6 +497,12 @@ def test_share_bars_are_greys_told_apart_by_lightness():
     for k in ("stocks", "core", "cash", "other"):
         assert rule(css, f".seg-{k}").get("background") == rule(css, f".seg-{k}").get("fill"), k
     assert not re.search(r"seg-[a-z]+[^{]*\{[^}]*var\(--(buy|sell)\)", css)
+    # one kind of bar on the page: 8px high, as wide as its place in the band and 160px under the list
+    assert rule(css, ".share-bar").get("height") == "8px"
+    assert rule(css, ".sum-mix .share-bar").get("width") == "160px"
+    # its parts carry the same classes as the swatches of its key, so nothing is told by the bar alone
+    assert "seg.className = `seg-${p.key}`;" in code(WEB / "js" / "ui" / "chart.js")
+    assert "class: `swatch seg-${p.key}`" in code(WEB / "js" / "pages" / "today.js")
 
 
 def test_a_stock_name_is_a_link_on_every_page_that_lists_stocks():
@@ -574,7 +699,7 @@ def test_every_api_path_in_the_scripts_is_a_real_route():
             assert path in routes, (f, path)
 
 
-# Cells that carry 未測, 自己管 or the day of a stale price, by the source fragment that draws each (ruling R23).
+# Cells that carry 未測, 自行管理 or the day of a stale price, by the source fragment that draws each (ruling R23).
 NEVER_DROPPED = {
     "js/pages/candidate-rows.js": ["cell(c.kindLabel"],
     "js/pages/today.js": ['cell(row.reason, "reason")'],
@@ -582,7 +707,7 @@ NEVER_DROPPED = {
     "js/pages/holdings.js": ["stockCell(s, [s.untested && H.untested, s.managed && H.managed])", "closeCell(s),",
                              'cell(l.breach, "num")', 'cell(l.atEntry, "num c-atentry")'],
     "js/pages/ideas.js": ["words(r),"],
-    # the list day, the stock, the result words (with 清單是事後才寫的 under them), the stock's return and the higher
+    # the list day, the stock, the result words (with 清單為事後補寫 under them), the stock's return and the higher
     # or beat word: a dash in place of a figure is told apart from a figure at any width
     "js/pages/scorecard.js": ['cell(r.day, "secondary")', "resultCell(r),", 'cell(r.stock, "num")', 'cell(r.core, "num")',
                              'cell(r.higher, "higher")', 'cell(r.beat, "beat")'],
@@ -639,7 +764,7 @@ def test_the_structural_hiding_check_catches_a_planted_rule():
     assert structural_hiding(".cand .c-level { display: none; } .x:first-child { color: red }") == []
 
 
-# The elements that hold a mark (未測, 自己管, the kind word with 未測, an idea's state words), and every element that
+# The elements that hold a mark (未測, 自行管理, the kind word with 未測, an idea's state words), and every element that
 # contains one: the cell, its row and the page's own blocks. A clipping rule (overflow other than visible, an
 # ellipsis, nowrap) may reach none of them: by one of these classes, or by a bare element or `*` (any `div`, `span`
 # or `*` may be one of them) unless it excludes the mark cells with :not(.<class>). The one rule allowed to clip is

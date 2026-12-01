@@ -1,4 +1,4 @@
-// The Candidates page: the list's candidates (the same rows the Today page shows under its free places, made here
+// The Candidates page: the list's candidates (the same rows the Today page shows under 候選, made here
 // for both pages), the user's own holdings placed in the day's revenue ranking and the ranking itself. Pure: no DOM, no clock. The ranking's order is the engine's; a place is a row's index in it plus
 // one, and the count is its length; nothing is recomputed, re-sorted or compared.
 //
@@ -6,9 +6,9 @@
 //     slots: Slots, places: [text], candidates: Slots.candidates, noCandidates: text ("" when there are some),
 //     mine: [{code, name, named, place, ratio, rank, ranked}],
 //     ranking: [{place, code, name, named, ratio, rank, close, distance, marks, canAddIdea}],
-//     liveIdeas: [code] (a code with a live idea is not offered 加到點子 again), data,
+//     liveIdeas: [code] (a code with a live idea is not offered 加入點子 again), data,
 //   }
-//   slotsOf(view, ranking) -> Slots: {free, amount, count, candidates: [Candidate], entryLeft, rebuyLeft,
+//   slotsOf(view, ranking) -> Slots: {free, amount, candidates: [Candidate], entryLeft, rebuyLeft,
 //     canDraw: {entry, rebuy}}
 //   Candidate: {code, name, named, kind, kindLabel, close, rank, distance, level, state, picked, canPick, auto, tick,
 //     candidate} — tick: "pick", "unpick" or "" (model/actions.js tickOf); candidate: the engine's row as received.
@@ -19,7 +19,7 @@
 //     facts: [Fact], canAddIdea}: summary is the candidate's own row (a code on both lists keeps it), else the
 //     ranking's row under the ranking's column heads; facts are what model/holdings.js detail gives for the code (the
 //     day's state: a 買回 candidate is a sold stock and has its blocks, a 新候選 or a ranking stock normally none);
-//     canAddIdea: the code has no live idea (the rows offer 加到點子 then). The chart is that detail's chart too.
+//     canAddIdea: the code has no live idea (the rows offer 加入點子 then). The chart is that detail's chart too.
 //   hrefOf(code) -> the address of a candidate's or a ranking stock's detail view.
 import { T } from "../text.js";
 import { DASH, money, price, fixed2, signed } from "../format.js";
@@ -106,7 +106,6 @@ export function slotsOf(view, ranking) {
   return {
     free: W.slotsFree(count(slots.free)),
     amount: W.perStock(money(slots.amount)),
-    count: W.candidateCount(cands.length),
     candidates: cands.map((c) => candidateOf(c, view, list(ranking))),
     entryLeft,
     rebuyLeft,

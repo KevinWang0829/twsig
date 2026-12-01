@@ -247,7 +247,7 @@ function fromPercent(n) {
 //   build(values) -> {events} | {errors}
 //   step(values, reviewed) -> {kind: "errors", errors} | {kind: "close"} | {kind: "review", line, key, submit}
 //     | {kind: "send", events}: the dialog's two steps (ruling R27). The first press shows the value before and after
-//     as data and the submit becomes 確定修改; a second press with the same text (`reviewed` is that key) records;
+//     as data and the submit becomes 確認修改; a second press with the same text (`reviewed` is that key) records;
 //     anything typed in between starts again from the first step.
 export function feeForm(key, data, ctx) {
   const book = obj(data && data["/api/book"]);

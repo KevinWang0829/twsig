@@ -122,6 +122,72 @@ final class PayloadSyncTests: XCTestCase {
         XCTAssertEqual(read(".payload"), "1\n")
     }
 
+    /// Every file, folder and symlink under the owned entries of a folder.
+    func items(in folder: URL) -> Int {
+        var total = 0
+        for entry in PayloadSync.owned {
+            let url = folder.appendingPathComponent(entry)
+            guard PayloadSync.exists(url) else { continue }
+            total += 1
+            if let below = fm.enumerator(atPath: url.path) { total += below.allObjects.count }
+        }
+        return total
+    }
+
+    func testProgressReportsEveryItemCopiedOutOfTheCountMadeFirst() throws {
+        var calls: [[Int]] = []
+        XCTAssertEqual(try sync("1").itemCount(), 15)
+        try sync("1").perform { calls.append([$0, $1]) }
+        XCTAssertEqual(calls, (0...15).map { [$0, 15] })
+        XCTAssertEqual(items(in: root), 15)
+        XCTAssertEqual(read(".payload"), "1\n")
+    }
+
+    func testCountingCopiesNothing() throws {
+        XCTAssertEqual(try sync("1").itemCount(), items(in: source))
+        XCTAssertFalse(PayloadSync.exists(root))
+        try sync("1").perform()
+        try write("src/twsig/new.py", "new", in: source)
+        let before = try fm.subpathsOfDirectory(atPath: root.path).sorted()
+        XCTAssertEqual(try sync("2").itemCount(), 16)
+        XCTAssertEqual(try fm.subpathsOfDirectory(atPath: root.path).sorted(), before)
+        XCTAssertEqual(read(".payload"), "1\n")
+    }
+
+    func testNothingIsReportedWhenThePayloadIsCurrent() throws {
+        try sync("1").perform()
+        let lock = try makeTempDir().appendingPathComponent("run.lock")
+        var calls = 0
+        XCTAssertEqual(sync("1").ensure(lockFile: lock, progress: { _, _ in calls += 1 }), [])
+        XCTAssertEqual(calls, 0)
+    }
+
+    func testEnsureReportsTheCopyItMakes() throws {
+        try sync("1").perform()
+        try fm.removeItem(at: source.appendingPathComponent("seed"))
+        let lock = try makeTempDir().appendingPathComponent("run.lock")
+        var calls: [[Int]] = []
+        XCTAssertEqual(sync("2").ensure(lockFile: lock, progress: { calls.append([$0, $1]) }), [])
+        XCTAssertEqual(calls, (0...13).map { [$0, 13] })
+        XCTAssertEqual(items(in: root), 13)
+        XCTAssertEqual(read(".payload"), "2\n")
+    }
+
+    func testACountThatFailsReportsNothingAndLeavesTheOldTreeInPlace() throws {
+        try sync("1").perform()
+        // the count reads the whole source first: a folder that cannot be read stops it before anything is reported
+        try fm.setAttributes([.posixPermissions: 0o000], ofItemAtPath: source.appendingPathComponent("rules").path)
+        defer {
+            try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: source.appendingPathComponent("rules").path)
+        }
+        var calls: [[Int]] = []
+        XCTAssertThrowsError(try sync("2").perform { calls.append([$0, $1]) })
+        XCTAssertEqual(calls, [])
+        XCTAssertEqual(sync("2").current, "1")
+        XCTAssertEqual(read("rules/rules.json"), "{}")
+        XCTAssertFalse(fm.fileExists(atPath: root.appendingPathComponent(".payload-incoming").path))
+    }
+
     func testOnlyStandaloneConfigsSync() throws {
         let home = try makeTempDir()
         XCTAssertNil(PayloadSync(config: testConfig(root: root, home: home)))
@@ -185,6 +251,27 @@ final class PayloadPythonTests: XCTestCase {
         for left in [".python-incoming", ".python-old"] {
             XCTAssertFalse(fm.fileExists(atPath: support.appendingPathComponent(left).path))
         }
+    }
+
+    func testProgressCountsThePythonTooSymlinksIncluded() throws {
+        // src, src/twsig, __init__.py; python, bin, bin/python3 (a symlink), bin/python3.9, lib, lib/old.so
+        var calls: [[Int]] = []
+        XCTAssertEqual(try sync("1").itemCount(), 9)
+        try sync("1").perform { calls.append([$0, $1]) }
+        XCTAssertEqual(calls, (0...9).map { [$0, 9] })
+        // without a place to put it the Python is neither copied nor counted
+        let rootOnly = PayloadSync(source: source, root: support.appendingPathComponent("other"), version: "1",
+                                   pythonSource: python)
+        XCTAssertEqual(try rootOnly.itemCount(), 3)
+    }
+
+    func testCopyTreeCallsOnceForEachItemItMakes() throws {
+        var made = 0
+        let to = try makeTempDir().appendingPathComponent("copy")
+        try PayloadSync.copyTree(python, to) { made += 1 }
+        XCTAssertEqual(made, 6)
+        XCTAssertEqual(try PayloadSync.countTree(python), 6)
+        XCTAssertEqual(try fm.subpathsOfDirectory(atPath: to.path).count, 5)
     }
 
     func testAnInterruptedPythonSwapIsCleanedUp() throws {

@@ -116,7 +116,7 @@ def test_ending_an_idea_with_a_waiting_pick(week):
 
 def test_the_page_and_the_server_both_refuse_an_idea_with_no_free_place(full):
     step = full["fullPick"]
-    assert step["row"]["canBuy"] is False and step["row"]["why"] == "沒有空位"
+    assert step["row"]["canBuy"] is False and step["row"]["why"] == "無空位"
     assert step["statuses"] == [400]
     assert "no free slot" in step["answers"][0]["problems"]
     assert not any(p["code"] == "2303" for p in step["data"]["/api/book"]["picks"])
@@ -164,9 +164,9 @@ def test_a_pick_made_from_an_idea_can_be_unticked_from_the_ideas_row(unticked):
     step = unticked["then"]
     before, after = step["before"]["/api/view"], step["after"]["/api/view"]
     assert before["slots"]["free"] == 0 and "buy:1109" in [i["id"] for i in before["items"]]
-    assert step["row"]["canUnpick"] is True and "待買" in step["row"]["marks"]
+    assert step["row"]["canUnpick"] is True and "待買進" in step["row"]["marks"]
     assert step["row"]["events"] == [{"type": "unpick", "date": "2008-01-02", "code": "1109",
                                       "plan_date": before["plan_date"]}]
     assert step["statuses"] == [200], step["answers"]
     assert after["slots"]["free"] == 1 and "buy:1109" not in [i["id"] for i in after["items"]]
-    assert step["afterRow"]["canUnpick"] is False and "待買" not in step["afterRow"]["marks"]
+    assert step["afterRow"]["canUnpick"] is False and "待買進" not in step["afterRow"]["marks"]

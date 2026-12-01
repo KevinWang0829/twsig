@@ -2,7 +2,8 @@
 // (the two amounts, the chart, the money that came in), the four counts of each source, every sale and purchase the
 // lists asked for (newest first, the newest 50 of each table with a toggle for all), the ideas, and the record.
 // Read-only: no button writes and none is primary. DOM only: every word and number comes from the model or text.js.
-// No red or green here: gains, losses and beating 0050 are signs and words.
+// No red or green here but on the account's gap to 0050 (red ahead, green behind, as on the Today page): gains,
+// losses and beating 0050 are signs and words.
 import { T } from "../text.js";
 import { h } from "../ui/dom.js";
 import { problemLine } from "../ui/dialog.js";
@@ -57,6 +58,8 @@ function accountSection(a, years) {
     h("h2", null, S.section.account),
     a.day ? h("p", { class: "account-day" }, `${a.day}${T.today.joiner}${a.from}`) : null,
     h("div", { class: "market amounts" }, figure(S.value, a.value), figure(S.benchmark, a.benchmark)),
+    a.gap ? h("p", { class: "account-gap" }, h("span", { class: "secondary" }, S.gap),
+      h("span", { class: `gap ${a.gap.side}` }, a.gap.amount), h("span", { class: `gap ${a.gap.side}` }, a.gap.pct)) : null,
     note(a.asOf),
     a.provisional ? note(a.provisional) : null,
     chart ? [chart, legend()] : null,
@@ -87,8 +90,8 @@ function sourcesSection(vm) {
 
 // ---- every item
 
-// A text that may wrap only between its ・-joined parts (照做・ | 晚 1 天・ | 略過 1 次), and before a （ (a fill's day |
-// （晚 n 天）・), never inside one; each part is narrower than the narrowest column that holds such a text.
+// A text that may wrap only between its ・-joined parts (已執行・ | 延後 1 天・ | 略過 1 次), and before a （ (a fill's day |
+// （延後 n 天）・), never inside one; each part is narrower than the narrowest column that holds such a text.
 function parts(text) {
   const J = T.today.joiner;
   const list = text.split(J);
@@ -105,8 +108,8 @@ function pieces(texts) {
   return texts.flatMap((x, i) => (i ? [h("wbr"), h("span", { class: "part" }, x)] : [h("span", { class: "part" }, x)]));
 }
 
-// A trail kept in the result cell (a bought purchase's fill day, or 已賣 <shares> 股 of a sale not done): it may
-// break after its first word and after each + (已賣 | 12,345+ | 100 股).
+// A trail kept in the result cell (a bought purchase's fill day, or 已賣出 <shares> 股 of a sale not done): it may
+// break after its first word and after each + (已賣出 | 12,345+ | 100 股).
 function trailParts(trail) {
   const at = trail.indexOf(" ");
   const first = at > 0 ? trail.slice(0, at) : trail;
@@ -121,7 +124,7 @@ function block(years, ...children) {
 }
 
 // The result words, and under them, when the list was written after the fact, that mark: a cell that never drops.
-// A narrow cell wraps the words only between their parts (照做・ | 晚 1 天・ | 略過 1 次), never inside one. A bought
+// A narrow cell wraps the words only between their parts (已執行・ | 延後 1 天・ | 略過 1 次), never inside one. A bought
 // purchase also carries its fill's day here, shown only once the fill column has dropped (its return starts there).
 // A sale not done that has fills, likewise, carries what it has sold (each fill's shares as given).
 function resultCell(r) {

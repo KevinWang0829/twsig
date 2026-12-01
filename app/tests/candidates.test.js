@@ -158,10 +158,10 @@ test("the ranking shows the first 50, and one button shows all and back", () => 
   const top = cut(vm.ranking, false);
   assert.equal(top.rows.length, 50);
   assert.deepEqual(top.rows, vm.ranking.slice(0, 50));
-  assert.equal(top.toggle, "看全部（120 檔）");
+  assert.equal(top.toggle, "顯示全部（120 檔）");
   const all = cut(vm.ranking, true);
   assert.equal(all.rows.length, 120);
-  assert.equal(all.toggle, "只看前 50 名");
+  assert.equal(all.toggle, "僅顯示前 50 名");
   assert.equal(vm.ranking[119].place, "120");
   assert.equal(cut(vm.ranking.slice(0, 50), false).toggle, "");
   assert.equal(cut(vm.ranking.slice(0, 50), true).toggle, "");
@@ -179,7 +179,7 @@ test("the revenue caveat is not on the page (it is on the Help page)", () => {
 test("quiet: no candidates is one line; setup: no list, nothing to draw", () => {
   const vm = vmOf("quiet");
   assert.deepEqual(vm.candidates, []);
-  assert.equal(vm.noCandidates, "這份清單沒有候選");
+  assert.equal(vm.noCandidates, "本清單無候選");
   assert.deepEqual(vm.mine.map((m) => [m.code, m.place]), [["1103", "—"]]);
   assert.equal(vm.ranking.length, 8);
   assert.equal(vmOf("setup"), null);
@@ -265,7 +265,7 @@ test("a tick is sent through the shared safe path: an unknown answer is settled 
   assert.deepEqual(await tickLines(found, event, f), []);
   assert.equal(found.log.filter((l) => l[0] === "post").length, 1);
   const unread = app({ ok: false, status: 500, problems: [] }, { ...f, "/api/events": null });
-  assert.deepEqual(await tickLines(unread, event, f), ["無法重新讀取帳本，這次記了哪些還不確定"]);
+  assert.deepEqual(await tickLines(unread, event, f), ["無法重新讀取帳本，本次記錄結果尚未確認"]);
   const refused = app({ ok: false, status: 400, problems: ["no free slot"] }, f);
   assert.deepEqual(await tickLines(refused, event, f), ["no free slot"]);
   const lost = app({ ok: false, status: 500, problems: [] }, f);
@@ -295,7 +295,7 @@ test("detail of a new candidate: its own row as figures, no facts (it is not in 
   const d = vmAt("week", "2301").detail;
   assert.deepEqual([d.code, d.name, d.named], ["2301", "光寶科", true]);
   assert.deepEqual(d.summary, [
-    ["種類", "新候選"], ["收盤", "49.02"], ["營收百分位", "87.5"], ["離季線", "+5.0%"], ["等級", "回測替代品"], ["勾選", "可勾選"],
+    ["種類", "新候選"], ["收盤", "49.02"], ["營收百分位", "87.5"], ["距季線", "+5.0%"], ["等級", "回測替代品"], ["勾選", "可勾選"],
   ]);
   assert.deepEqual(d.facts, []);
 });
@@ -304,7 +304,7 @@ test("detail of a buy-back candidate: no state word when it has none; the sold s
   const f = fixture("full");
   const d = vmAt("full", "1102").detail;
   assert.deepEqual([d.code, d.name], ["1102", "亞泥"]);
-  assert.deepEqual(d.summary, [["種類", "買回"], ["收盤", "145.34"], ["營收百分位", "—"], ["離季線", "—"], ["等級", "參考"]]);
+  assert.deepEqual(d.summary, [["種類", "買回"], ["收盤", "145.34"], ["營收百分位", "—"], ["距季線", "—"], ["等級", "參考"]]);
   assert.deepEqual(d.facts, holdings.detail("1102", null, f, f.today).facts);
   assert.deepEqual(d.facts.map((x) => x.title), ["買回", "營收", "注意股與處置股"]);
   scan(d);
@@ -323,7 +323,7 @@ test("detail of a ranking stock: its ranking row under the ranking's column head
   const d = vmAt("week", "2304").detail;
   assert.deepEqual([d.code, d.name, d.named, d.canAddIdea], ["2304", "台光", true, true]);
   assert.deepEqual(d.summary, [
-    ["名次", "第 1 名／共 8 檔"], ["營收÷前12月最高", "1.06"], ["營收百分位", "100"], ["收盤", "46.25"], ["離季線", "−0.9%"],
+    ["名次", "第 1 名／共 8 檔"], ["營收÷前12月最高", "1.06"], ["營收百分位", "100"], ["收盤", "46.25"], ["距季線", "−0.9%"],
   ]);
   assert.deepEqual(d.facts, []);
   const last = vmAt("week", "2402").detail;
@@ -350,7 +350,7 @@ test("detail: a candidate that is also in the ranking keeps the candidate's summ
   assert.equal(quiet.detail.summary[0][0], "名次");
 });
 
-test("detail: 加到點子 only when the code has no live idea, as the rows offer it", () => {
+test("detail: 加入點子 only when the code has no live idea, as the rows offer it", () => {
   const vm = vmAt("full", "2303");
   assert.ok(vm.liveIdeas.includes("2303"));
   assert.equal(vm.detail.canAddIdea, false);

@@ -4,7 +4,7 @@
 // added to the ideas (pages/ideas-dialogs.js, the code filled in). DOM only: every word and number comes from the
 // model or text.js. The page has no primary button: it ranks and never recommends. A candidate's or a ranking stock's
 // name opens its detail view (#/candidates/<code>): its chart, its own row as figures, for a 買回 candidate the sold
-// stock's facts, and 加到點子 when its row offers it. A holding's name in 我的持股在排名裡 opens #/holdings/<code>.
+// stock's facts, and 加入點子 when its row offers it. A holding's name in 排名內的持股 opens #/holdings/<code>.
 import { T } from "../text.js";
 import { h } from "../ui/dom.js";
 import { icon } from "../ui/icon.js";
@@ -59,7 +59,7 @@ const runDraw = guard(async (kind, key) => {
   focusBack(key);
 });
 
-// After 加到點子 focus stays on the row the user came from (a long ranking keeps the place): the pressed button
+// After 加入點子 focus stays on the row the user came from (a long ranking keeps the place): the pressed button
 // when the re-read drew it again, else the row's first action shown, else the row itself.
 function focusRow(rowKey, key) {
   const row = page.root && [...page.root.querySelectorAll("[data-row]")].find((e) => e.dataset.row === rowKey);
@@ -149,7 +149,7 @@ function back() {
     h("span", { class: "back-icon" }, icon("chevron-right")), from ? T.nav[from] : C.back);
 }
 
-// 加到點子 on the detail view: the row's dialog; afterwards focus goes back to the button, or to the title when the
+// 加入點子 on the detail view: the row's dialog; afterwards focus goes back to the button, or to the title when the
 // re-read no longer offers it.
 const detailIdea = guard(async (code) => {
   await openIdeaDialog(page.app, { code, data: page.vm.data });

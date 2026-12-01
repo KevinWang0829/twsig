@@ -5,8 +5,8 @@
    a measure of 1264px at most, left-aligned: a full-screen window on a 1512px screen is filled, like any smaller
    window (running text keeps 1000px). The widths of the media queries below are the window's: the content
    column is the window less 248px (the navigation and the page's side padding), and every table fits from the
-   smallest window (880px) up. From 1440px up (full screen) the page that has two kinds of content lays them side
-   by side: the Today page (what is to do | what it looks like). Inside the Mac app (html.in-app, set by the app before the page runs)
+   smallest window (880px) up. From 1440px up (full screen) the Today page stands its inspector beside its main
+   pane (what is to do | what is selected there). Inside the Mac app (html.in-app, set by the app before the page runs)
    the top 52px is the window's toolbar band: the traffic lights sit above the navigation, the header's title line is
    centred in the band, and the navigation is transparent so the window's sidebar material shows through it.
    Colours, spacing and radii come from tokens.css. */
@@ -208,8 +208,9 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
   .act:has([aria-expanded="true"]) { opacity: 1; }
 }
 
-/* The Today page (the approved list-v3 layout). Rows are grids on the 4px grid; numbers are right-aligned with
-   tabular figures (set on body). Red and green only on the words 買進 and 賣出 of a row still to do. */
+/* Rows of the list pages are grids on the 4px grid; numbers are right-aligned with tabular figures (set on body).
+   On the Today page red and green are on the words 買進 and 賣出 of a row still to do, and on the account's gap to
+   0050 (with its tint in the account's chart). A selected row keeps the hover ground. */
 .today .row, .holdings .row, .ideas .row, .candidates .row {
   display: grid;
   align-items: center;
@@ -218,7 +219,7 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
   margin: 0 calc(-1 * var(--space-3));
   border-radius: 12px;
 }
-.today .row:not(.head):hover, .today .row:focus-within, .today .row:has(.more[aria-expanded="true"]),
+.today .row:not(.head):hover, .today .row:focus-within, .today .row:has(.more[aria-expanded="true"]), .today .row[aria-selected="true"],
 .holdings .row:not(.head):hover, .holdings .row:focus-within, .holdings .row:has(.more[aria-expanded="true"]),
 .ideas .row:not(.head):hover, .ideas .row:focus-within, .ideas .row:has(.more[aria-expanded="true"]),
 .candidates .row:not(.head):hover, .candidates .row:focus-within, .candidates .row:has(.more[aria-expanded="true"]) { background: var(--hover); }
@@ -231,8 +232,14 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
 .today .bar, .ideas .bar, .candidates .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); margin: var(--space-12) 0 var(--space-3); }
 .today .bar h2, .ideas .bar h2, .candidates .bar h2 { margin: 0; }
 /* a bar is as high as its button whether or not it has one, so a heading keeps its place when the button goes */
-.today .bar { min-height: 40px; }
-.today .bar-buttons, .candidates .bar-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); }
+.today .bar { min-height: 40px; margin-top: var(--space-8); }
+.today .bar-buttons, .candidates .bar-buttons { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: var(--space-3); }
+/* a heading with what stands beside it in secondary text (a count, the places left, a stock's code) */
+.bar-heading { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); min-width: 0; }
+.beside { font-size: 14px; font-weight: 400; color: var(--text-secondary); }
+/* a quiet link to another view: secondary text and the chevron */
+.quiet-link { display: inline-flex; flex: none; align-items: center; border-radius: var(--radius-s); font-size: 14px; line-height: 24px; color: var(--text-secondary); }
+.quiet-link:hover { color: var(--text); }
 
 /* A row's own actions have a column of their own at the right of the row grid (.list and .cand), so they never
    cover a cell, and nothing moves when they appear. On a wide window they are quiet text buttons; below 1008px one
@@ -261,8 +268,9 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
 .stock-link { justify-self: start; max-width: 100%; }
 .stock-link:hover .stock-name { text-decoration: underline; }
 
-/* shares up to 9,999,999 and amounts up to 99,999,999 keep their room at every width */
-.list { grid-template-columns: 48px 152px minmax(80px, 1fr) minmax(88px, 1fr) minmax(0, 2fr) 136px; }
+/* shares up to 9,999,999 and amounts up to 99,999,999 keep their room at every width; the last column holds the
+   row's two quiet actions (本次略過, 自行管理) */
+.list { grid-template-columns: 48px 152px minmax(80px, 1fr) minmax(88px, 1fr) minmax(0, 2fr) 152px; }
 .verb { font-weight: 600; white-space: nowrap; }
 .verb.buy { color: var(--buy); }
 .verb.sell { color: var(--sell); }
@@ -275,46 +283,103 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
 .pending-action { grid-template-columns: 152px minmax(0, 1fr) minmax(0, 2fr) auto; }
 .today .pending-action { padding-top: var(--space-2); padding-bottom: var(--space-2); }
 .pending-action .btn-neutral { padding: var(--space-1) var(--space-4); }
-.alloc { grid-template-columns: 152px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr); }
-/* The Today page's two groups (pages/today.js): what is to do (.today-main) and what it looks like (.today-side).
-   In a window they are one column in reading order: the list, what to confirm, the allocation after it, the free
-   places, the market, the account (the groups themselves are not boxes; `order` places their sections). In a wide
-   window the second group is a 368px column at the right, and the candidates' columns sit as close as in a window
-   of that column's width. */
+
+/* The Today page (pages/today.js), laid out by what matters first: the account band across the page, under it the
+   main pane (the list, what waits for confirmation, the candidates) and, from 1440px up, the inspector at its
+   right. In a window there is no inspector and everything is one column; the market is then a strip of four figures
+   at the end of the main pane. Three hairlines relate the parts: under the band, between the list's rows and what
+   they lead to, and between the main pane and the inspector. */
 .today { display: flex; flex-direction: column; }
-.today-main, .today-side { display: contents; }
 .today section { min-width: 0; }
-.t-list { order: 1; }
-.t-actions { order: 2; }
-.t-after { order: 3; }
-.t-slots { order: 4; }
-.t-market { order: 5; }
-.t-account { order: 6; }
-@media (min-width: 1440px) {
-  .today { display: grid; grid-template-columns: minmax(0, 1fr) 368px; column-gap: var(--space-12); align-items: start; }
-  .today-main, .today-side { display: block; min-width: 0; }
-  .today .cand { column-gap: var(--space-3); }
-  .today-side .chart { min-height: 160px; }
-  /* the first headings of the two columns on one line: the list's sits in the middle of its 40px bar */
-  .today-side > section:first-child > h2 { margin-top: calc(var(--space-12) + var(--space-2)); }
-}
-/* The allocation as two bars (now, after the list), each of the four parts as wide as its share; the table under
-   them carries the same colours as swatches. Greys only: the parts are told apart by lightness. */
-.shares { display: flex; flex-direction: column; gap: var(--space-2); max-width: 640px; margin-bottom: var(--space-4); }
-.share-row { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; column-gap: var(--space-3); }
-.share-when { font-size: 14px; line-height: 20px; color: var(--text-secondary); white-space: nowrap; }
-.share-bar { display: block; width: 100%; height: 12px; }
+.today-panes, .today-main { min-width: 0; }
+
+/* The account band: the value (the page's one large figure, a link to the Scorecard) with its gap to 0050 under
+   it, the money's make-up as one bar with its key, and the chart of the account against 0050. In a window the value
+   is at the left and the make-up at the right of one line, the chart under them across the width. */
+.t-account { display: flex; flex-direction: column; row-gap: var(--space-6); padding: var(--space-8) 0; border-bottom: 1px solid var(--hairline); }
+.acct-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-6) var(--space-8); min-width: 0; }
+.acct-figure { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; border-radius: var(--radius-s); }
+.acct-label { font-size: 14px; line-height: 20px; color: var(--text-secondary); }
+.acct-value { margin-top: var(--space-1); font-size: 32px; line-height: 40px; font-weight: 600; }
+.acct-figure:hover .acct-value { text-decoration: underline; }
+.acct-gap { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); margin-top: var(--space-2); }
+.acct-versus { font-size: 14px; color: var(--text-secondary); }
+/* the gap to 0050: red when the account is ahead, green when it is behind (the Taiwan convention); it always
+   carries its sign, and an even gap has no colour */
+.gap { font-weight: 600; white-space: nowrap; }
+.gap.ahead { color: var(--buy); }
+.gap.behind { color: var(--sell); }
+.acct-mix { flex: 0 1 320px; min-width: 0; }
+.acct-chart { min-width: 0; }
+.acct-plot { height: 120px; }
+/* A bar of the money's parts (ui/chart.js shareBar), each as wide as its share, with its key: greys only, told
+   apart by lightness. */
+.share-bar { display: flex; gap: var(--space-1); height: 8px; }
+.share-bar > i { flex-basis: 0; min-width: 2px; }
 .seg-stocks { fill: var(--text); background: var(--text); }
 .seg-core { fill: var(--text-secondary); background: var(--text-secondary); }
 .seg-cash { fill: color-mix(in srgb, var(--text) 28%, transparent); background: color-mix(in srgb, var(--text) 28%, transparent); }
 .seg-other { fill: color-mix(in srgb, var(--text) 12%, transparent); background: color-mix(in srgb, var(--text) 12%, transparent); }
-.alloc-label { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
-.alloc-label .swatch { flex: none; width: 8px; height: 8px; }
-.slot { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.mix-key { display: flex; flex-wrap: wrap; column-gap: var(--space-6); margin-top: var(--space-3); font-size: 14px; line-height: 20px; }
+.mix-item { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--text-secondary); white-space: nowrap; }
+.mix-item b { font-weight: 500; color: var(--text); }
+.mix-item .swatch { flex: none; width: 8px; height: 8px; }
+/* under a chart drawn without figures: the first day, the names of its two lines, the last day */
+.chart-axis { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; column-gap: var(--space-4); margin-top: var(--space-2); font-size: 14px; line-height: 20px; color: var(--text-secondary); }
+.chart-axis .legend { margin-top: 0; }
+
+/* Under the list's rows, after one hairline: what the list leads to (the money once it is carried out, as the same
+   kind of bar, and its estimated cost). */
+.list-summary { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: center; column-gap: var(--space-4); row-gap: var(--space-3); margin-top: var(--space-3); padding-top: var(--space-4); border-top: 1px solid var(--hairline); font-size: 14px; line-height: 20px; }
+.list-summary dt { color: var(--text-secondary); }
+.sum-mix { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-6); min-width: 0; }
+.sum-mix .share-bar { flex: none; width: 160px; }
+.sum-mix .mix-key { margin-top: 0; }
+
+/* The inspector's parts: a figure that leads a view, a chart without figures of its own, label and value rows, a
+   candidate's own actions, and the form that records the selected row's trade (its inputs sit on the page, so they
+   take the hover colour as their ground). */
+.insp-lead { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); }
+.insp-figure { font-size: 24px; line-height: 32px; font-weight: 600; }
+.insp-plot { height: 144px; margin-top: var(--space-4); }
+.kv { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--space-4); row-gap: var(--space-3); margin-top: var(--space-6); }
+.kv dt { font-size: 14px; color: var(--text-secondary); }
+.kv dd { text-align: right; white-space: nowrap; }
+.insp-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); }
+.rec-what { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); }
+.rec-what .secondary { font-size: 14px; }
+.rec-fields { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; gap: var(--space-3); margin-top: var(--space-4); }
+/* the button ends the last line of fields, level with their inputs (a label's 20px line and its 4px gap above it) */
+.rec-go { grid-column: -2 / -1; display: flex; justify-content: flex-end; margin-top: var(--space-6); }
+.today-insp .field input { background: var(--hover); }
+.today-insp > .insp-lead { margin-top: var(--space-8); }
+.today-insp > .bar + .insp-lead, .today-insp > .bar + .section-problems:empty + .insp-lead { margin-top: 0; }
+
+@media (min-width: 1440px) {
+  /* the band: the value over the make-up at the left, the chart at the right */
+  .t-account.charted { display: grid; grid-template-columns: 400px minmax(0, 1fr); column-gap: var(--space-12); align-items: start; }
+  .acct-chart { align-self: end; }
+  .acct-top { display: block; max-width: 400px; }
+  .acct-figure { display: inline-flex; }
+  .acct-figure + .acct-mix { margin-top: var(--space-6); }
+  .acct-plot { height: 152px; }
+  /* the main pane and the inspector, a 432px column that stays in view while the main pane scrolls; the hairline
+     between them runs the height of the taller of the two */
+  .today-panes { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 432px; align-items: start; }
+  .today-panes::before { content: ""; position: absolute; top: 0; bottom: 0; right: 432px; width: 1px; background: var(--hairline); }
+  .today-main { padding-right: var(--space-12); }
+  .today-insp { position: sticky; top: 0; min-width: 0; padding: 0 0 var(--space-8) var(--space-12); }
+  /* the main pane is as wide as a small window's page: its rows are laid out as there (the list's actions behind
+     the more button, the candidates' columns closer) */
+  .today .list { grid-template-columns: 48px 152px 80px 104px minmax(0, 1fr) 24px; }
+  .today .list .act-wide { display: none; }
+  .today .list .more { display: inline-flex; }
+  .today .cand { column-gap: var(--space-3); }
+}
 /* A candidate row (pages/candidate-rows.js, on the Today and the Candidates pages): the stock, its kind (with 未測,
    so the kind cell never drops: ruling R23), close, revenue rank, distance to the 60-day line, level, state word and
    actions. As the window narrows the level drops first, then the distance. On the Candidates page (.wide) the
-   actions column holds the tick and 加到點子. */
+   actions column holds the tick and 加入點子. */
 /* the close keeps room for a price up to 9,999.99 (68px) at every width */
 .cand {
   grid-template-columns: 144px minmax(96px, 1fr) minmax(68px, 1fr) minmax(72px, 1fr) minmax(56px, 1fr) minmax(112px, 2fr) 48px 56px;
@@ -346,7 +411,8 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
   .cand, .cand.wide { grid-template-columns: 144px minmax(96px, 1fr) minmax(68px, 1fr) minmax(72px, 1fr) 48px 24px; }
 }
 
-/* The market strip: five figures, a label over its value; on a narrow window they fold into rows. */
+/* A strip of figures (the Today page's market in a window, a stock's own figures), a label over its value; on a
+   narrow window they fold into rows. */
 .market { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: var(--space-4); padding: var(--space-1) 0; }
 .figure { min-width: 0; white-space: nowrap; }
 .figure-label { font-size: 14px; line-height: 20px; color: var(--text-secondary); margin-bottom: var(--space-1); }
@@ -467,7 +533,7 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
 .detail-title { margin-top: var(--space-4); font-size: 18px; }
 /* focused on entry so the keyboard starts here; it is not a control, so it has no outline */
 .detail-title:focus { outline: none; }
-/* 加到點子 under the title, where the row offers it */
+/* 加入點子 under the title, where the row offers it */
 .detail-actions { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-4); }
 .holdings h3, .candidates h3 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-8) 0 var(--space-3); }
 .caveats { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-3); }
@@ -485,6 +551,10 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
 .chart-svg { display: block; max-width: 100%; height: auto; overflow: visible; }
 .chart-price { fill: none; stroke: var(--text); stroke-width: 1.5; }
 .chart-line { fill: none; stroke: var(--text-secondary); stroke-width: 1.5; }
+/* the area between the two lines of the account's chart: a red tint where the account is above 0050, a green one
+   where it is below */
+.chart-band.ahead { fill: color-mix(in srgb, var(--buy) 18%, transparent); }
+.chart-band.behind { fill: color-mix(in srgb, var(--sell) 18%, transparent); }
 .chart-mark.buy { fill: var(--buy); }
 .chart-mark.sell { fill: var(--sell); }
 .chart-label { fill: var(--text-secondary); font-size: 14px; }
@@ -534,7 +604,6 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
 /* The Candidates page. The heading of the candidates carries the places left in secondary text. The holdings'
    places and the ranking are rows of figures; the ranking drops the distance to the line, then the close, as the
    window narrows. Nothing on it is a primary button. */
-.candidates .bar-heading { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); min-width: 0; }
 .candidates .places { font-size: 14px; color: var(--text-secondary); }
 .candidates .row > div { min-width: 0; }
 .mine { grid-template-columns: minmax(152px, 2fr) minmax(144px, 1fr) minmax(120px, 1fr) minmax(80px, 1fr); }
@@ -550,13 +619,14 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
   .rank { grid-template-columns: 40px minmax(176px, 2fr) minmax(120px, 1fr) minmax(80px, 1fr) 24px; }
 }
 
-/* The Scorecard page. Read-only rows of figures: the account's two amounts with the chart and its legend, the
-   sources' four counts, the sales and the purchases, the ideas, the record. No red or green. Day and fill columns
+/* The Scorecard page. Read-only rows of figures: the account's two amounts, its gap to 0050, the chart and its
+   legend, the sources' four counts, the sales and the purchases, the ideas, the record. No red or green but on that
+   gap (as on the Today page). Day and fill columns
    are as wide as the table needs (a day may carry its year, ruling R25: .sc-table.years). As the window narrows
    the sales drop the shares (≤1247px), the fills (≤1147px), the list's close (≤1007px); the purchases drop the
    fill against the open (≤1247px), the fill (≤1147px; a bought row then shows its fill's day with its result), the
    source (≤927px). The list day, the stock, the result (with
-   清單是事後才寫的 under it), both returns and the higher or beat word never drop: a verdict always stands beside
+   清單為事後補寫 under it), both returns and the higher or beat word never drop: a verdict always stands beside
    the two figures it compares. */
 .scorecard .row {
   display: grid;
@@ -581,6 +651,7 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
 .account-day { font-size: 14px; line-height: 20px; color: var(--text-secondary); margin-bottom: var(--space-3); }
 .amounts { grid-template-columns: repeat(2, max-content); column-gap: var(--space-12); }
 .amount { font-size: 18px; line-height: 24px; font-weight: 600; }
+.account-gap { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); margin-top: var(--space-1); font-size: 14px; line-height: 20px; }
 .legend { display: flex; flex-wrap: wrap; gap: var(--space-6); margin-top: var(--space-2); font-size: 14px; line-height: 20px; }
 .legend-item { display: inline-flex; align-items: center; gap: var(--space-2); }
 .legend-item .swatch { width: 16px; height: 2px; }
@@ -597,7 +668,7 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
 .sc-src { grid-template-columns: minmax(128px, 2fr) repeat(4, minmax(64px, 1fr)); }
 .sc-src .name, .scorecard .source { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sc-sale .higher, .sc-buy .beat, .scorecard .result .part { white-space: nowrap; }
-/* the sales' two returns share one head (清單日收盤起) with 這一檔 and 0050 under it, on the row's own columns */
+/* the sales' two returns share one head (自清單日收盤起) with 個股 and 0050 under it, on the row's own columns */
 .since-head { grid-column: span 2; display: grid; grid-template-columns: subgrid; row-gap: 0; }
 .since-title { grid-column: 1 / -1; text-align: right; white-space: nowrap; }
 /* a fill wraps only between its parts; a bought purchase's fill day joins its result once the fill column drops */
@@ -691,7 +762,7 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
 /* a range of two figures (−55.9% 到 −54.2%) wraps at its space when its column is narrow, never inside a figure
    (到 and the second figure are joined by a no-break space; keep-all would let WebKit break after a figure's point) */
 .settings .num.range, .setup .num.range { white-space: normal; word-break: normal; }
-/* the Today page without a list: the line and 算出清單 */
+/* the Today page without a list: the line and 產生清單 */
 .make-list { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); margin-top: var(--space-12); }
 .make-list p { color: var(--text-secondary); }
 /* the row now in force takes focus after a change (pages/settings.js): it shows the ring like any focused control */

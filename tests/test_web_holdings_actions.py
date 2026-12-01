@@ -125,7 +125,7 @@ def test_the_takeover_tool_adds_cash_on_the_takeover_day(run):
     before = run["void"]["data"]["/api/book?asof=2007-12-24"]["cash"]
     step = run["takeoverCash"]
     ok(step)
-    assert step["events"] == [{"type": "cash", "date": "2007-12-24", "amount": 20000, "note": "補上接手時的現金"}]
+    assert step["events"] == [{"type": "cash", "date": "2007-12-24", "amount": 20000, "note": "補記接手時的現金"}]
     assert step["data"]["/api/book?asof=2007-12-24"]["cash"] == before + 20000
 
 

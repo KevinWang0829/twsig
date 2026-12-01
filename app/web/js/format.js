@@ -33,6 +33,13 @@ export function money(n) {
   return (n < 0 && !zero ? MINUS : "") + body;
 }
 
+// An amount with its sign: + above zero, the true minus below, none when it rounds to zero.
+export function signedMoney(n) {
+  if (!isNumber(n)) return DASH;
+  const { body, zero } = plain(n, 0, true);
+  return (zero ? "" : n < 0 ? MINUS : "+") + body;
+}
+
 // Whole shares as an integer; a fraction (the server accepts one) with up to three decimals.
 export function shares(n) {
   if (!isNumber(n)) return DASH;

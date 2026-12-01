@@ -25,14 +25,14 @@ test("a reply: the three rows with their values and actions", () => {
     { key: "morning", label: C.morning, value: "07:00", action: C.change },
   ]);
   assert.deepEqual(r.lines, []);
-  assert.deepEqual([C.auto, C.evening, C.morning, C.turnOff, C.turnOn, C.change], ["自動更新", "晚上更新", "早上確認", "關掉", "打開", "改"]);
+  assert.deepEqual([C.auto, C.evening, C.morning, C.turnOff, C.turnOn, C.change], ["自動更新", "晚上更新", "早上確認", "停用", "啟用", "變更"]);
 });
 
-test("off: 關 and 打開; absent or stale while on: 沒有裝好", () => {
+test("off: 停用 and 啟用; absent or stale while on: 未安裝", () => {
   const off = rows(reply({ enabled: false, state: "off" }));
   assert.deepEqual(off.rows[0], { key: "auto", label: C.auto, value: T.settings.trendWord.off, action: C.turnOn });
   for (const state of ["absent", "stale"]) {
-    assert.equal(rows(reply({ state })).rows[0].value, "沒有裝好");
+    assert.equal(rows(reply({ state })).rows[0].value, "未安裝");
     assert.equal(rows(reply({ state })).rows[0].action, C.turnOff);
   }
   assert.equal(rows(reply({ enabled: false, state: "absent" })).rows[0].value, T.settings.trendWord.off);
@@ -51,11 +51,11 @@ test("a time: H:MM or HH:MM, full-width accepted, within its key's range", () =>
   assert.deepEqual(timeOf("15:00", "evening"), { value: "15:00" });
   assert.deepEqual(timeOf("22:00", "evening"), { value: "22:00" });
   assert.deepEqual(timeOf("08:30", "morning"), { value: "08:30" });
-  assert.deepEqual(timeOf("23:00", "evening"), { error: "要在 15:00 到 22:00 之間" });
+  assert.deepEqual(timeOf("23:00", "evening"), { error: "須介於 15:00 至 22:00" });
   assert.deepEqual(timeOf("14:59", "evening"), { error: C.range.evening });
-  assert.deepEqual(timeOf("06:00", "morning"), { error: "要在 07:00 到 08:30 之間" });
+  assert.deepEqual(timeOf("06:00", "morning"), { error: "須介於 07:00 至 08:30" });
   assert.deepEqual(timeOf("08:31", "morning"), { error: C.range.morning });
-  assert.deepEqual(timeOf("9pm", "evening"), { error: "時間寫成 21:30 這樣" });
+  assert.deepEqual(timeOf("9pm", "evening"), { error: "時間格式如 21:30" });
   for (const bad of ["", "2130", "21:3", "21:300", "24:00", "21:60", "021:30", null]) {
     assert.deepEqual(timeOf(bad, "evening"), { error: C.form }, String(bad));
   }
@@ -80,7 +80,7 @@ test("a reply that draws the same rows is the same: the page does not draw it ag
   assert.equal(sameReply(reply(), reply({ state: "stale" })), false);
   assert.equal(sameReply(reply(), reply({ enabled: false, state: "off" })), false);
   assert.equal(sameReply(reply({ state: "stale" }), reply({ state: "stale", problems: ["install: Bootstrap failed: 5"] })), false);
-  // current or (enabled) nothing else that shows: 開 either way
+  // current or (enabled) nothing else that shows: 啟用 either way
   assert.equal(sameReply(reply({ state: "current" }), reply({ state: "current", problems: [] })), true);
 });
 

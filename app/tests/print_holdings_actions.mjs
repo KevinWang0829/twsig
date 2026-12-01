@@ -47,6 +47,6 @@ const rows = [
   ["takeoverOther", await sent(R.takeover(week, ctx), { kind: "other", key: "00713", name: "元大高息低波", value: "30000" })],
 ];
 for (const [name, events] of rows) console.log(JSON.stringify({ name, events }));
-// 改回照規則 for 2403 is the page's one app.act write
+// 恢復依規則 for 2403 is the page's one app.act write
 const { manage } = await import("../web/js/model/events.js");
 console.log(JSON.stringify({ name: "rules", events: [manage({ code: "2403", mode: "rules", today: week.today })] }));

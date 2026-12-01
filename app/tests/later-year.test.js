@@ -40,7 +40,7 @@ const MONTH_DAY = /(?<![\d/])\d{1,2}\/\d{1,2}(?![\d/])/;
 
 function scan(value, where, found) {
   if (typeof value === "string") {
-    // a zero-width space is a break chance, not a character the reader sees ("2008/\u200b5/13 跌破" reads 2008/5/13)
+    // a zero-width space is a break chance, not a character the reader sees ("2008/\u200b5/13" reads 2008/5/13)
     const rest = ALLOWED.reduce((t, re) => t.replace(re, ""), value.replace(/\u200b/g, ""));
     for (const [name, re] of [["bad word", BAD], ["ISO date", ISO], ["month/day without year", MONTH_DAY]]) {
       if (re.test(name === "bad word" ? value : rest)) found.push(`${where}: ${name}: ${JSON.stringify(value)}`);

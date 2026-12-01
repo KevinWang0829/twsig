@@ -51,6 +51,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private let sidebar = NSVisualEffectView()
     private let web = WebController()
     private var server: Server?
+    /// What the preparing state shows; nil while another state or the page is on screen.
+    private var preparation: PrepareProgress?
+    /// Runs only while the preparing state shows a step with an expected duration: it tells the preparation how
+    /// much time went by, ten times a second.
+    private var ticker: Timer?
+    /// When the preparation last took an event or a tick (the system's uptime).
+    private var tickedAt: TimeInterval = 0
     private var started = false
     private var restartedAt: Date?
     private var running = false
@@ -140,7 +147,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         stateView.frame = root.bounds
         stateView.autoresizingMask = [.width, .height]
         for view in [sidebar, web.webView, stateView] { root.addSubview(view) }
-        stateView.show(title: Texts.preparing)
+        showPreparing()
         window.contentView = root
         window.center()
         if !setup.dry {                     // the autosaved frame lives in UserDefaults
@@ -157,11 +164,70 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     // MARK: - States
 
     private func showState(_ title: String, lines: [String] = [], actions: [StateView.Action] = []) {
+        endPreparation()
         stateView.show(title: title, lines: lines, actions: actions)
         stateView.isHidden = false
     }
 
+    /// The preparing state: its bar and its line follow what the steps report. One preparation lasts until
+    /// another state or the page takes the screen, so a retry starts the bar again.
+    private func showPreparing(_ event: PrepareEvent? = nil) {
+        var progress = preparation ?? PrepareProgress(kind: AppKind(standalone: setup.config?.standalone ?? false))
+        if let event = event {
+            progress.take(event)
+            // every report but the items of the copy in between (thousands of them)
+            if case .copied(let copied, let total) = event, copied != total {} else {
+                setup.probe.note(String(format: "progress %.2f ", progress.fraction ?? 0) + progress.label)
+            }
+        }
+        preparation = progress
+        stateView.showProgress(title: Texts.preparing, fraction: progress.fraction, label: progress.label)
+        stateView.isHidden = false
+        pace()
+    }
+
+    /// Starts or stops the timer for what the preparation shows now.
+    private func pace() {
+        guard preparation?.expected != nil else {
+            ticker?.invalidate()
+            ticker = nil
+            return
+        }
+        tickedAt = ProcessInfo.processInfo.systemUptime
+        guard ticker == nil else { return }
+        let timer = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        ticker = timer
+    }
+
+    /// The bar's estimate inside a step with an expected duration: only the bar moves, nothing is noted.
+    private func tick() {
+        guard var progress = preparation, progress.expected != nil else { return pace() }
+        let now = ProcessInfo.processInfo.systemUptime
+        progress.take(.tick(now - tickedAt))
+        tickedAt = now
+        preparation = progress
+        stateView.showProgress(title: Texts.preparing, fraction: progress.fraction, label: progress.label)
+    }
+
+    /// Another state or the page takes the screen: the preparation is over, and its timer with it.
+    private func endPreparation() {
+        preparation = nil
+        pace()
+    }
+
+    /// A step's report: taken only while the preparing state is on screen (a check started from the button of
+    /// another state leaves that state as it is).
+    private func prepared(_ event: PrepareEvent) {
+        guard preparation != nil else { return }
+        showPreparing(event)
+    }
+
     private func showPage() {
+        prepared(.ready)
+        endPreparation()
         stateView.isHidden = true
         window?.makeFirstResponder(web.webView)
     }
@@ -175,15 +241,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             beginEnvironment(config, prefs)
             return
         }
-        showState(Texts.preparing)
+        showPreparing()
         work.async {
             var lines: [String] = []
             if sync.needed {
                 DispatchQueue.main.async {
                     self.setup.probe.note("preparing \(EnvStep.payload.rawValue)")
-                    self.showState(Texts.preparing, lines: [Texts.step(.payload)])
+                    self.prepared(.step(.payload))
                 }
-                lines = sync.ensure(lockFile: config.runLock)
+                // called on the work queue, once for each item copied
+                lines = sync.ensure(lockFile: config.runLock) { copied, total in
+                    DispatchQueue.main.async { self.prepared(.copied(copied, of: total)) }
+                }
             }
             DispatchQueue.main.async {
                 if lines.isEmpty {
@@ -200,7 +269,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     // 2b. The Python environment.
     private func beginEnvironment(_ config: Config, _ prefs: Prefs) {
-        showState(Texts.preparing)
+        showPreparing(.checking)
         let environment = Environment(config: config, runner: processRunner)
         work.async {
             let ready = environment.ready()
@@ -211,12 +280,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     private func prepare(_ environment: Environment, _ config: Config, _ prefs: Prefs) {
-        showState(Texts.preparing)
+        showPreparing()
         work.async {
             let lines = environment.prepare { step in
                 DispatchQueue.main.async {
                     self.setup.probe.note("preparing \(step.rawValue)")
-                    self.showState(Texts.preparing, lines: [Texts.step(step)])
+                    self.prepared(.step(step))
                 }
             }
             DispatchQueue.main.async {
@@ -234,6 +303,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     // 3. The fingerprint copy.
     private func beginGuard(_ config: Config, _ prefs: Prefs) {
+        prepared(.verifying)
         let guardian = Guard(engine: Engine(config: config, runner: processRunner), prefs: prefs)
         work.async {
             let result = guardian.check()
@@ -330,7 +400,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     private func startServer(_ config: Config, _ prefs: Prefs) {
-        if !pageShown { showState(Texts.preparing) }
+        if !pageShown { showPreparing(.starting) }
         let server: Server
         if let existing = self.server {
             server = existing

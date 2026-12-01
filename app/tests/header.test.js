@@ -33,7 +33,7 @@ test("the header reads exactly status, view, anchor, run and the book", () => {
 test("first: title is the next open day and the list is marked", () => {
   const vm = build(fixture("first"), ctxOf(fixture("first")));
   assert.equal(vm.title, "5月14日 週三 開盤");
-  assert.equal(vm.sub, "用 5/13 收盤算的・暫定");
+  assert.equal(vm.sub, "依 5/13 收盤計算・暫定");
   assert.deepEqual(vm.notes, []);
   assert.deepEqual(vm.problems, []);
   assert.equal(vm.canRestart, false);
@@ -43,21 +43,21 @@ test("first: title is the next open day and the list is marked", () => {
 test("a final list says so", () => {
   const vm = build(fixture("week"), ctxOf(fixture("week")));
   assert.equal(vm.title, "1月2日 週三 開盤");
-  assert.equal(vm.sub, "用 1/1 收盤算的・正式");
+  assert.equal(vm.sub, "依 1/1 收盤計算・正式");
 });
 
 test("behind: the sub line says which market is behind and the notes name the stock", () => {
   const f = fixture("behind");
   const vm = build(f, ctxOf(f));
   assert.equal(vm.title, "10月30日 週二 開盤");
-  assert.equal(vm.sub, "用 10/29 收盤算的・暫定・上櫃資料只到 10/23");
-  assert.deepEqual(vm.notes, ["6490 的資料落後，這張清單無法完整判斷"]);
+  assert.equal(vm.sub, "依 10/29 收盤計算・暫定・上櫃資料僅至 10/23");
+  assert.deepEqual(vm.notes, ["6490 資料落後，本清單無法完整判斷"]);
   assert.deepEqual(vm.problems, []);
 });
 
 test("the data_behind note never carries a day: the last run's data days need not be the list's", () => {
   const f = fixture("behind");
-  const note = ["6490 的資料落後，這張清單無法完整判斷"];
+  const note = ["6490 資料落後，本清單無法完整判斷"];
   const withThrough = (through) => ({ ...f, "/api/status": { ...f["/api/status"], data_through: through } });
   // a later run stopped after moving the data on
   assert.deepEqual(build(withThrough({ twse: "2007-10-30", tpex: "2007-10-24" }), ctxOf(f)).notes, note);
@@ -73,22 +73,22 @@ test("an issue's missing parts are dashes, and a row with neither code nor statu
   const data = { ...f, "/api/view": { ...f["/api/view"], issues: [
     { code: null, status: null }, {}, { code: "2330", status: null }, { code: null, status: "no_price" },
   ] } };
-  assert.deepEqual(build(data, ctxOf(f)).notes, ["2330 —", "— 沒有價格，這次沒有列進買進"]);
+  assert.deepEqual(build(data, ctxOf(f)).notes, ["2330 —", "— 無報價，本次未列入買進"]);
 });
 
 test("a listed market behind the other is named even when both are at or after the list day", () => {
   const f = fixture("week");
   const data = { ...f, "/api/status": { ...f["/api/status"], data_through: { twse: "2008-01-02", tpex: "2008-01-01" } } };
-  assert.equal(build(data, ctxOf(f)).sub, "用 1/1 收盤算的・正式・上櫃資料只到 1/1");
+  assert.equal(build(data, ctxOf(f)).sub, "依 1/1 收盤計算・正式・上櫃資料僅至 1/1");
   const both = { ...f, "/api/view": { ...f["/api/view"], plan_date: "2008-01-03" } };
-  assert.equal(build(both, ctxOf(f)).sub, "用 1/3 收盤算的・正式・上市資料只到 1/1・上櫃資料只到 1/1");
+  assert.equal(build(both, ctxOf(f)).sub, "依 1/3 收盤計算・正式・上市資料僅至 1/1・上櫃資料僅至 1/1");
 });
 
 test("acted: a ledger changed after the list and a pick with no price are notes", () => {
   const f = fixture("acted");
   const vm = build(f, ctxOf(f));
-  assert.equal(vm.sub, "用 5/13 收盤算的・正式");
-  assert.deepEqual(vm.notes, ["2303 的帳在清單之後改過", "2330 沒有價格，這次沒有列進買進"]);
+  assert.equal(vm.sub, "依 5/13 收盤計算・正式");
+  assert.deepEqual(vm.notes, ["2303 的帳目於清單產生後有異動", "2330 無報價，本次未列入買進"]);
 });
 
 test("trouble: every problem line is shown as written and restart is offered", () => {
@@ -128,7 +128,7 @@ test("changed: the note that the final list differs from last night", () => {
   const f = fixture("changed");
   const vm = build(f, ctxOf(f));
   assert.deepEqual(vm.notes, [T.changed]);
-  assert.equal(vm.sub, "用 11/20 收盤算的・正式");
+  assert.equal(vm.sub, "依 11/20 收盤計算・正式");
 });
 
 test("setup and no list: a plain title, no notes", () => {
@@ -164,7 +164,7 @@ test("no model text is NaN or null", () => {
 test("a later year's today: the sub line's days carry their year (ruling R25)", () => {
   const f = fixture("behind");
   const vm = build(f, { today: "2009-06-01" });
-  assert.equal(vm.sub, "用 2007/10/29 收盤算的・暫定・上櫃資料只到 2007/10/23");
+  assert.equal(vm.sub, "依 2007/10/29 收盤計算・暫定・上櫃資料僅至 2007/10/23");
   assert.equal(vm.title, "10月30日 週二 開盤");
 });
 
@@ -178,9 +178,9 @@ test("a stock-state status of an issue is a Chinese line; an unknown one is show
   ]);
   for (const s of statuses.slice(0, 6)) assert.match(T.issue[s]("1101"), /^1101 /u);
   // the user's words: the buy day and the list day (D14)
-  assert.equal(T.issue.before_data("1101"), "1101 的買進日早於這檔股票的第一筆股價");
+  assert.equal(T.issue.before_data("1101"), "1101 的買進日早於該股票的第一筆股價");
   assert.equal(T.issue.future_date("1101"), "1101 的買進日晚於清單日");
-  assert.equal(T.issue.no_data("2330"), "2330 不在上市或上櫃資料庫裡，多半是代號打錯");
+  assert.equal(T.issue.no_data("2330"), "2330 不在上市或上櫃資料庫中，請確認代號");
 });
 
 test("a ledger that cannot be read: the title says so and the lines stay as received (D17)", () => {
@@ -188,9 +188,9 @@ test("a ledger that cannot be read: the title says so and the lines stay as rece
   const line = "ledger.jsonl line 12: not JSON";
   const data = { ...f, "/api/view": null, "/api/book": null, problems: { "/api/view": [line], "/api/book": [line] } };
   const vm = build(data, ctxOf(f));
-  assert.equal(vm.title, "讀不到帳本");
+  assert.equal(vm.title, "無法讀取帳本");
   assert.equal(vm.sub, "");
   assert.deepEqual(vm.problems.filter((p) => p === line), [line]);
   // no list, the ledger read: the title of a missing list
-  assert.equal(build({ ...f, "/api/view": null }, ctxOf(f)).title, "還沒有清單");
+  assert.equal(build({ ...f, "/api/view": null }, ctxOf(f)).title, "尚無清單");
 });

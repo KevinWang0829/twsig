@@ -58,14 +58,14 @@ test("while the app works the row says so and no action is offered", () => {
 });
 
 test("an install that stopped: its lines as written, and 更新 again", () => {
-  const r = rows(reply({ latest: "0.4.0", state: "failed", problems: ["check: 連不上 GitHub", "install: 下載的檔案大小不對", "install: x: y", "not tagged", 3, null] }));
+  const r = rows(reply({ latest: "0.4.0", state: "failed", problems: ["check: 無法連線至 GitHub", "install: 下載檔案大小不符", "install: x: y", "not tagged", 3, null] }));
   assert.equal(r.state, "failed");
-  assert.deepEqual(r.lines, ["下載的檔案大小不對", "x: y"]);
+  assert.deepEqual(r.lines, ["下載檔案大小不符", "x: y"]);
   assert.deepEqual(r.rows.map((x) => x.action), [C.check, C.install]);
 });
 
 test("a check that got no answer is silent: its lines are never shown", () => {
-  const r = rows(reply({ problems: ["check: 連不上 GitHub", "check: The request timed out."] }));
+  const r = rows(reply({ problems: ["check: 無法連線至 GitHub", "check: The request timed out."] }));
   assert.deepEqual(r.lines, []);
   assert.equal(r.rows.length, 1);
   assert.deepEqual(rows(reply({ problems: "check: x" })).lines, []);
@@ -73,9 +73,9 @@ test("a check that got no answer is silent: its lines are never shown", () => {
 });
 
 test("an app that cannot replace itself: the number, no 更新, and the app's line of why", () => {
-  const r = rows(reply({ latest: "0.4.0", canUpdate: false, problems: ["install: App 所在的資料夾不能寫入，沒辦法自己更新"] }));
+  const r = rows(reply({ latest: "0.4.0", canUpdate: false, problems: ["install: App 所在資料夾無法寫入，無法自行更新"] }));
   assert.deepEqual(r.rows[1], { key: "latest", label: C.latest, value: "0.4.0", action: null, status: null });
-  assert.deepEqual(r.lines, ["App 所在的資料夾不能寫入，沒辦法自己更新"]);
+  assert.deepEqual(r.lines, ["App 所在資料夾無法寫入，無法自行更新"]);
 });
 
 test("started(): the state at once, an earlier install's lines gone, a check keeps them", () => {

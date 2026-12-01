@@ -10,7 +10,12 @@ import Foundation
 /// Python); `.payload` is removed before the first swap and written after the last, so an interrupted copy or swap is
 /// never taken for a finished one: the next start redoes the whole step (and first removes what was left).
 /// Copies carry file contents, permission bits and symlinks only, never extended attributes (no quarantine mark).
+///
+/// A copy can report how far it is: the items (files, folders, symlinks) are counted before anything is copied, then
+/// `progress(copied, total)` is called once with 0 and once after each item, on the thread that copies.
 public struct PayloadSync {
+    public typealias Progress = (_ copied: Int, _ total: Int) -> Void
+
     /// What the payload owns in the root, as paths relative to it.
     public static let owned = ["src", "rules", "registrations", "reports", "seed", "app/web", "pyproject.toml"]
     public static let marker = ".payload"
@@ -56,7 +61,7 @@ public struct PayloadSync {
 
     /// Unpacks the payload. Throws on any failure (the root then has no `.payload`, or still the old one when the
     /// failure came before the first swap).
-    public func perform() throws {
+    public func perform(progress: Progress? = nil) throws {
         let fm = FileManager.default
         try fm.createDirectory(at: root, withIntermediateDirectories: true)
         let incoming = root.appendingPathComponent(PayloadSync.incoming, isDirectory: true)
@@ -72,16 +77,26 @@ public struct PayloadSync {
         }
         for folder in leftovers where PayloadSync.exists(folder) { try fm.removeItem(at: folder) }
 
-        // 1. Copy everything to the temporary siblings.
+        // 1. Copy everything to the temporary siblings (with a progress: count first, which copies nothing).
+        var copied = 0
+        var item: (() -> Void)?
+        if let progress = progress {
+            let total = try itemCount()
+            progress(0, total)
+            item = {
+                copied += 1
+                progress(copied, total)
+            }
+        }
         try fm.createDirectory(at: incoming, withIntermediateDirectories: true)
         for entry in PayloadSync.owned {
             let from = source.appendingPathComponent(entry)
             guard PayloadSync.exists(from) else { continue }
             let to = incoming.appendingPathComponent(entry)
             try fm.createDirectory(at: to.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try PayloadSync.copyTree(from, to)
+            try PayloadSync.copyTree(from, to, item: item)
         }
-        if let from = pythonSource, let to = pyIncoming { try PayloadSync.copyTree(from, to) }
+        if let from = pythonSource, let to = pyIncoming { try PayloadSync.copyTree(from, to, item: item) }
 
         // 2. Swap, without a marker in between.
         let marker = root.appendingPathComponent(PayloadSync.marker)
@@ -111,13 +126,14 @@ public struct PayloadSync {
     /// The step as the app and `Desk --run` take it: nothing when the root is current; otherwise the copy, under the
     /// cross-process run lock. While another process holds the lock (a run, or another copy), waits until either the
     /// root is current or the lock is free. Returns the lines of a failure, or [] when the root is current.
-    public func ensure(lockFile: URL, poll: TimeInterval = 0.5) -> [String] {
+    /// `progress` is only called when this call copies.
+    public func ensure(lockFile: URL, poll: TimeInterval = 0.5, progress: Progress? = nil) -> [String] {
         while true {
             if !needed { return [] }
             switch RunLock.withExclusive(lockFile, { () -> [String] in
                 guard needed else { return [] }
                 do {
-                    try perform()
+                    try perform(progress: progress)
                     return []
                 } catch {
                     return ["\(error.localizedDescription)"]
@@ -147,9 +163,39 @@ public struct PayloadSync {
         }
     }
 
+    /// The items `perform` copies: every file, folder and symlink of the owned entries and of the Python. Reads the
+    /// source only.
+    public func itemCount() throws -> Int {
+        var total = 0
+        for entry in PayloadSync.owned {
+            let from = source.appendingPathComponent(entry)
+            if PayloadSync.exists(from) { total += try PayloadSync.countTree(from) }
+        }
+        if let from = pythonSource, pythonTarget != nil { total += try PayloadSync.countTree(from) }
+        return total
+    }
+
+    /// How many items `copyTree` makes of this path (itself included).
+    static func countTree(_ from: URL) throws -> Int {
+        var info = stat()
+        guard lstat(from.path, &info) == 0 else { throw CopyError.failed(from.path, errno) }
+        switch info.st_mode & S_IFMT {
+        case S_IFLNK, S_IFREG:
+            return 1
+        case S_IFDIR:
+            var total = 1
+            for name in try FileManager.default.contentsOfDirectory(atPath: from.path) {
+                total += try countTree(from.appendingPathComponent(name))
+            }
+            return total
+        default:
+            return 0
+        }
+    }
+
     /// Copies a file, a symlink or a folder tree: contents, permission bits and symlinks; no extended attributes,
-    /// ACLs or flags.
-    public static func copyTree(_ from: URL, _ to: URL) throws {
+    /// ACLs or flags. `item` is called once for each file, folder and symlink made.
+    public static func copyTree(_ from: URL, _ to: URL, item: (() -> Void)? = nil) throws {
         var info = stat()
         guard lstat(from.path, &info) == 0 else { throw CopyError.failed(from.path, errno) }
         let mode = info.st_mode & S_IFMT
@@ -157,11 +203,13 @@ public struct PayloadSync {
         if mode == S_IFLNK {
             let target = try FileManager.default.destinationOfSymbolicLink(atPath: from.path)
             try FileManager.default.createSymbolicLink(atPath: to.path, withDestinationPath: target)
+            item?()
         } else if mode == S_IFDIR {
             guard mkdir(to.path, 0o700) == 0 else { throw CopyError.failed(to.path, errno) }
+            item?()
             let names = try FileManager.default.contentsOfDirectory(atPath: from.path)
             for name in names.sorted() {
-                try copyTree(from.appendingPathComponent(name), to.appendingPathComponent(name))
+                try copyTree(from.appendingPathComponent(name), to.appendingPathComponent(name), item: item)
             }
             guard chmod(to.path, permissions) == 0 else { throw CopyError.failed(to.path, errno) }
         } else if mode == S_IFREG {
@@ -169,6 +217,7 @@ public struct PayloadSync {
                 throw CopyError.failed(from.path, errno)
             }
             guard chmod(to.path, permissions) == 0 else { throw CopyError.failed(to.path, errno) }
+            item?()
         }
         // anything else (sockets, devices) is not part of a payload and is left out
     }

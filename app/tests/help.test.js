@@ -44,7 +44,7 @@ test("every moved line with its figures from the rules", () => {
   ]);
   // the words as the detail view said them
   assert.deepEqual(lines.exit, [
-    "上市 2019 年以後的樣本，賣出線讓個股回檔縮小 29.0%，沒有達到登記的 30% 門檻；2007–2018 年是 32.7%。",
+    "上市 2019 年以後的樣本，賣出線讓個股回檔縮小 29.0%，未達到登記的 30% 門檻；2007–2018 年是 32.7%。",
     "「通過」是在上櫃資料上驗證的結果：回檔縮小 35.4%。",
     "它是風險控制，不是獲利來源：代價是大贏家抱不完。",
     "賣出線只在創 120 日新高那天之後買進的交易上檢驗過（上市與上櫃都是）；在別的時候買進、尤其是在線下買進的，沒有檢驗過，在線下買進的持股從第一天起就標成碰線。",
@@ -255,7 +255,7 @@ test("every scenario: no empty, NaN or undefined text, and never a verdict on th
 test("the eight differences from the back-test, in the document's order, without a command name or a file path", () => {
   const d = linesOf(fixture("week")).differences;
   assert.deepEqual(d, S.differences);
-  const starts = ["買哪一檔：", "成交價：", "整股與最低手續費：", "接手的持股：", "從點子買進的股票：", "「略過這次」與「自己管」：", "賣出線只在", "回測本身的限制"];
+  const starts = ["買哪一檔：", "成交價：", "整股與最低手續費：", "接手的持股：", "從點子買進的股票：", "「本次略過」與「自行管理」：", "賣出線只在", "回測本身的限制"];
   d.forEach((x, i) => assert.ok(x.startsWith(starts[i]), x));
   assert.ok(d[0].endsWith("（使用者勾選，或抽一次）。"), d[0]);
   assert.ok(d[7].endsWith("照回測報告。"), d[7]);
