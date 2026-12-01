@@ -150,7 +150,7 @@ app/mac/build.sh
 | `Desk` | 沒有參數（或第一個參數不是 `--` 開頭，例如 Finder 給的）：打開 App（第一節）；其他 `--` 開頭的參數一律拒絕 |
 | `Desk --run [--force]` | 排程叫的就是這個：照第三節的規則決定要不要更新，印一行 JSON 的結果；`--force` 不管規則都跑 |
 | `Desk --snapshot 網址 輸出資料夾 [--width N] [--height N] [--eval 名字=檔案] 頁面[@寬度]…` | 在看不見的 WebKit 視窗裡把頁面畫成 PNG，加一份 `report.json`（每一頁的標題和 `--eval` 的結果）；不在試跑模式、或少了下面四個路徑之一，就拒絕啟動 |
-| `Desk --version` | 印 `{"version":"0.3.1"}`（版本號只在 `app/mac/Info.plist` 設；`pyproject.toml` 和 Swift 裡的那一份由測試核對） |
+| `Desk --version` | 印 `{"version":"0.3.2"}`（版本號只在 `app/mac/Info.plist` 設；`pyproject.toml` 和 Swift 裡的那一份由測試核對） |
 | `Desk --update-check [--install]` | 不開視窗地檢查有沒有新版，印一行 JSON（和頁面拿到的回答一樣，見第十二節）；加 `--install` 就接著下載、核對、換掉 `TWSIG_DESK_UPDATE_BUNDLE` 指的那個 App，成功時印 `{"installed":"版本"}`，絕不重新打開任何東西。只在試跑模式可用，而且要有下面的 `TWSIG_DESK_UPDATE_FEED`（或 `TWSIG_DESK_UPDATE_REAL=1`），否則拒絕啟動 |
 | `TWSIG_DESK_UPDATE_FEED` | 只在試跑模式有效：新版資訊改從這個檔讀（路徑或 `file://` 網址，內容和 GitHub 的 `releases/latest` 一樣），這時下載檔也可以是 `file://`。試跑模式沒有給它，就完全不檢查新版；不在試跑模式時這個變數沒有作用 |
 | `TWSIG_DESK_UPDATE_BUNDLE` | 只在試跑模式有效：安裝時要換掉的 App（一個暫存的 `.app` 資料夾）。試跑模式沒有給它，就不能安裝；試跑模式絕不換掉正在跑的那個 App |
