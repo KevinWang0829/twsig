@@ -14,5 +14,15 @@ HOLDOUT_END = "2026-11-20"  # same cut-off as config.HOLDOUT[1]
 N_PICKS = 5
 HOLD = 60  # trading days
 
-US_TICKERS: tuple = ()   # Task 2 fills this in
-FRED_SERIES: tuple = ()  # Task 2 fills this in
+# FRED series stored in us_px (ticker = FRED id), chosen by a fixed rule, not by hindsight:
+# 1. the three broad Nasdaq indices; 2. every Nasdaq US Benchmark ICB industry total-return index;
+# 3. the Technology subsector total-return indices (eight-digit ICB codes starting 1010).
+# A subsector code that FRED does not publish is skipped and recorded by sources_us.run under "missing".
+ICB_INDUSTRIES = ("10", "15", "20", "30", "35", "40", "45", "50", "55", "60", "65")
+ICB_TECH_SUBSECTORS = ("10101010", "10101012", "10101015", "10101020", "10102005", "10102010",
+                       "10102015", "10102020", "10102030", "10102035")
+US_SERIES: tuple = (("NASDAQCOM", "NASDAQ100", "NASDAQSOX")
+                    + tuple(f"NASDAQNQUSB{c}T" for c in ICB_INDUSTRIES)
+                    + tuple(f"NASDAQNQUSB{c}T" for c in ICB_TECH_SUBSECTORS))
+# macro table
+FRED_SERIES = ("VIXCLS", "DFF", "DFEDTARU", "DFEDTARL", "DGS10", "DGS2")

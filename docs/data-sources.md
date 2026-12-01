@@ -169,3 +169,32 @@
 - 第一個與最後一個已存月份之間有缺月：一輩子只試一次，記號 `('revgap', '代號-hole')`。
 - 最後一個已存月份早於最新已公布的月份（`signals.revenue.published_k`，每月 11 日起前一個月算已公布），而且最近 20 個交易日有成交：每個目標月份試一次，記號 `('revgap', '代號-k')`，`k = 年*12 + 月 - 1`。
 - 剛抓完歷史的代號不再重抓，直接寫記號。
+
+## 美股與總體（pick）
+
+程式：`twsig.pick.sources_us`，資料庫 `data/pick/us.db`（`us_px`、`macro` 兩表，不進版本控制）。
+全部序列都從 FRED 的 `https://fred.stlouisfed.org/graph/fredgraph.csv?id=<序列>` 取得：免金鑰、回 CSV（`observation_date,<序列>`）、整段重抓後 `INSERT OR REPLACE`。
+請求間隔 1.5 秒，重試與退避同 `twsig.fetch.Fetcher`。**不要加自訂 User-Agent**：帶專案的 `fetch.UA` 時 FRED 會讓連線卡住（逾時），用 urllib 預設值就正常。
+缺值寫成空字串或 `.`，兩種都略過。FRED 不認得的序列代號回 HTML（或 400/404），視為「不存在」，記在 `run()` 回傳的 `"missing"`，不重試。
+
+**已放棄的價格來源（2026-12-01 各只試一次）：** Stooq（`stooq.com/q/d/l/?s=soxx.us&i=d`）回 HTTP 200 與一頁 JavaScript 瀏覽器驗證（「This site requires JavaScript to verify your browser」），不是 CSV；Yahoo Finance chart 端點回 HTTP 429（`Edge: Too Many Requests`）。兩者都沒有再試，也沒有繞過驗證，所以不使用。因此研究不用個別 ETF，改用 FRED 上的 Nasdaq 指數。
+
+**`us_px`（ticker = FRED 序列代號，close = 指數水準；價格指數 `NASDAQCOM`、`NASDAQ100`、`NASDAQSOX`，其餘為報酬指數 TR）：**
+
+| 序列 | 內容 | 首筆 |
+|---|---|---|
+| `NASDAQCOM` | Nasdaq Composite | 1971-02-05 |
+| `NASDAQ100` | Nasdaq-100 | 1986-01-02 |
+| `NASDAQSOX` | PHLX 半導體 | 2004-09-02 |
+| `NASDAQNQUSB<碼>T`，碼 10、15、20、30、35、50、55、60、65 | Nasdaq US Benchmark ICB 產業總報酬 | 2011-05-24 |
+| 碼 40、45 | 同上 | 2020-09-22 |
+| `…10101010T`、`10101015T`、`10101020T`、`10102010T`、`10102015T`、`10102030T` | 科技次產業總報酬 | 2011-06-07 |
+| `…10102020T` | 科技次產業總報酬 | 2020-09-22 |
+| `…10101012T`、`10102005T`、`10102035T` | FRED 不存在（回 HTML） | — |
+
+選取規則固定、不看後來的表現：三個大盤指數、全部 ICB 產業（兩位碼）、全部以 1010 開頭的科技次產業（八位碼，逐一請求確認）。
+**多數產業指數 2011 年才開始**，所以「美股→台股」研究的可用期間是 2011-2018，不是 2007-2018。
+
+**`macro`：** `VIXCLS`（1990-01-02）、`DFF`（1954-07-01）、`DFEDTARU` 與 `DFEDTARL`（2008-12-16，聯邦資金利率目標上下限）、`DGS10`（1962-01-02）、`DGS2`（1976-06-01）。
+各序列的最後一筆是下載當天（2026-12-01）FRED 上最新的交易日（`DFEDTARU/L` 為 2026-12-01，其餘 2026-11-27 或 11-30）。
+測試用 fixture：`tests/fixtures/fred_VIXCLS.csv`（前 30 列，真實回應前 30 列沒有 `.`，第 11 列的值手動改成 `.` 以測試略過缺值）、`tests/fixtures/fred_NASDAQSOX.csv`（前 30 列，含一列真實的空值）。
