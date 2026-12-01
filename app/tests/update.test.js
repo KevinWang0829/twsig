@@ -147,7 +147,7 @@ test("the Settings view model has no version rows: they come only from the app's
 test("no sentence on the rows: every word of the group is a label, an action or a state", () => {
   for (const [key, word] of Object.entries(C)) {
     assert.equal(typeof word, "string", key);
-    assert.ok(word.length <= 3, `${key}: ${word}`);
+    assert.ok(word.length <= 4, `${key}: ${word}`); // 檢查更新 is the longest: a button, not a sentence
     assert.doesNotMatch(word, /[。，；]/, key);
   }
 });

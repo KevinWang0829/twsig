@@ -143,6 +143,11 @@ html.in-app .top-line { min-height: 52px; }
 
 /* A note or a problem line: the alert icon in its 24px frame, then the text as received. */
 .alert-line { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; font-size: 14px; line-height: 24px; overflow-wrap: anywhere; }
+/* a header line can be closed: its close button sits right after the text, quiet until pointed at */
+.alert-line.closable { align-items: center; }
+.line-close { display: inline-flex; flex: none; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: var(--radius-s); color: var(--text-secondary); }
+.line-close:hover { color: var(--text); background: var(--hover); }
+.line-close .icon { width: 16px; height: 16px; }
 
 h1:focus { outline: none; }
 h1:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
@@ -741,6 +746,8 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
    tall as the row's line; while the app works, a word stands there instead */
 .st-pair > .st-do { grid-area: 1 / 2; display: flex; justify-content: flex-end; align-items: center; }
 .settings .st-do .btn-neutral { padding: 0 var(--space-3); font-size: 14px; line-height: 24px; }
+/* 檢查更新: a button of its own under the version rows, always in view */
+.st-check { margin-top: var(--space-3); }
 .st-fee { grid-template-columns: minmax(144px, 1fr) minmax(96px, 1fr) 80px; }
 
 .setup .field input { background: var(--hover); }

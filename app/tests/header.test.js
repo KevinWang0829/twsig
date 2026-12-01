@@ -91,11 +91,11 @@ test("acted: a ledger changed after the list and a pick with no price are notes"
   assert.deepEqual(vm.notes, ["2303 的帳目於清單產生後有異動", "2330 無報價，本次未列入買進"]);
 });
 
-test("trouble: every problem line is shown as written and restart is offered", () => {
+test("trouble: every problem line is shown, the common ones in the app's words, and restart is offered", () => {
   const f = fixture("trouble");
   const vm = build(f, ctxOf(f));
   assert.deepEqual(vm.problems, [
-    "update of twse failed",
+    "上市資料更新失敗，稍後的排程會再試一次",
     "the log has 1 lines, fewer than the 2 recorded on 2007-12-06T07:30+08:00",
   ]);
   assert.equal(vm.canRestart, true);
@@ -107,8 +107,24 @@ test("nodownload: the failed updates are problems with no list", () => {
   const vm = build(f, ctxOf(f));
   assert.equal(vm.title, T.noList);
   assert.equal(vm.sub, "");
-  assert.deepEqual(vm.problems, ["update of twse failed", "update of tpex failed"]);
+  assert.deepEqual(vm.problems, [T.problemText("update of twse failed"), T.problemText("update of tpex failed")]);
   assert.equal(vm.canRestart, false);
+});
+
+test("the engine's common lines in the app's words; any other line as received", () => {
+  assert.equal(T.problemText("update of twse failed"), "上市資料更新失敗，稍後的排程會再試一次");
+  assert.equal(T.problemText("update of tpex failed"), "上櫃資料更新失敗，稍後的排程會再試一次");
+  assert.equal(T.problemText("the update failed"), "資料更新失敗，稍後的排程會再試一次");
+  assert.equal(T.problemText("backup failed: ledger.jsonl: OSError"), "備份失敗：ledger.jsonl（OSError）");
+  for (const raw of ["update of xyz failed", "ledger.jsonl line 3: bad", "", "update of twse failed again"]) {
+    assert.equal(T.problemText(raw), raw);
+  }
+});
+
+test("the stamp is the run the lines belong to", () => {
+  const f = fixture("trouble");
+  assert.equal(build(f, ctxOf(f)).stamp, f["/api/status"].ran_at);
+  assert.equal(build({ ...f, "/api/status": null }, ctxOf(f)).stamp, "");
 });
 
 test("a refused endpoint's lines are problems too, once each", () => {
@@ -117,7 +133,7 @@ test("a refused endpoint's lines are problems too, once each", () => {
     problems: { "/api/view": ["update of twse failed", "ledger.jsonl line 3: bad"] } };
   const vm = build(data, ctxOf(f));
   assert.deepEqual(vm.problems, [
-    "update of twse failed",
+    "上市資料更新失敗，稍後的排程會再試一次",
     "the log has 1 lines, fewer than the 2 recorded on 2007-12-06T07:30+08:00",
     "ledger.jsonl line 3: bad",
   ]);
@@ -135,7 +151,7 @@ test("setup and no list: a plain title, no notes", () => {
   for (const name of ["setup", "nodata"]) {
     const f = fixture(name);
     const vm = build(f, ctxOf(f));
-    assert.deepEqual(vm, { title: T.noList, sub: "", problems: [], notes: [], canRestart: false, running: false }, name);
+    assert.deepEqual(vm, { title: T.noList, sub: "", problems: [], notes: [], canRestart: false, running: false, stamp: "" }, name);
   }
 });
 
@@ -157,7 +173,7 @@ test("no model text is NaN or null", () => {
     const f = fixture(s);
     const vm = build(f, ctxOf(f));
     scan(vm, s);
-    assert.deepEqual(Object.keys(vm).sort(), ["canRestart", "notes", "problems", "running", "sub", "title"], s);
+    assert.deepEqual(Object.keys(vm).sort(), ["canRestart", "notes", "problems", "running", "stamp", "sub", "title"], s);
   }
 });
 

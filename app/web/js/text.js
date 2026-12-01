@@ -33,6 +33,21 @@ export const T = {
     not_trading: (code) => `${code} 近 60 個交易日無成交`,
   },
   update: "更新",
+  dismiss: "關閉",
+  dismissLine: (line) => `關閉：${line}`,
+  // The engine writes its problem lines in English (docs/每日狀態格式.md); the ones a person meets in normal use are
+  // said in the app's words here, any other is shown as received.
+  problemText: (line) => {
+    const market = { twse: "上市", tpex: "上櫃" };
+    let m = /^update of (twse|tpex) failed$/.exec(line);
+    if (m) return `${market[m[1]]}資料更新失敗，稍後的排程會再試一次`;
+    if (line === "the update failed") return "資料更新失敗，稍後的排程會再試一次";
+    m = /^backup failed: (.+): (\w+)$/.exec(line);
+    if (m) return `備份失敗：${m[1]}（${m[2]}）`;
+    m = /^the holiday table cannot be read/.exec(line);
+    if (m) return "無法讀取休市日表";
+    return line;
+  },
   updating: "更新中",
   restart: "接續紀錄",
   restartConfirm: "建立新的紀錄，並自上次記錄處接續。",
@@ -450,6 +465,7 @@ export const T = {
     latest: "新版",
     install: "更新",
     check: "檢查",
+    checkNow: "檢查更新",
     checking: "檢查中",
     downloading: "下載中",
     installing: "安裝中",

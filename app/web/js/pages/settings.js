@@ -246,15 +246,25 @@ async function changeTime(row) {
 // One guard for both actions: only one check or install is ever going.
 const updateAction = guard((row) => (row.key === "latest" ? installUpdate() : checkUpdate()));
 
-// What ends a row: the word of what the app is doing, 更新 as a real action that is always in view (the neutral
-// button), 檢查 as a quiet row action; nothing when the row has neither.
+// What ends a row: the word of what the app is doing, or 更新 as a real action that is always in view (the neutral
+// button); nothing when the row has neither. 版本's own action (檢查更新) is not at the row's end: it is a button of
+// its own under the rows (checkButton), always in view.
 function updateEnd(row) {
   if (row.status) return h("div", { class: "st-do secondary", role: "status" }, row.status);
-  if (!row.action) return null;
-  const latest = row.key === "latest";
-  return h("div", { class: latest ? "st-do" : "act" },
-    h("button", { type: "button", class: latest ? "btn-neutral" : "btn-quiet", "data-key": `update:${row.key}`,
+  if (!row.action || row.key !== "latest") return null;
+  return h("div", { class: "st-do" },
+    h("button", { type: "button", class: "btn-neutral", "data-key": `update:${row.key}`,
       "aria-label": `${row.action} ${row.label}`, onclick: () => updateAction(row) }, row.action));
+}
+
+// 檢查更新 under the rows: shown whenever the app can check now (the 版本 row has the action); while it checks, the
+// row says so and the button is gone.
+function checkButton(rows) {
+  const version = rows.find((row) => row.key === "version" && row.action);
+  if (!version) return null;
+  return h("div", { class: "st-check" },
+    h("button", { type: "button", class: "btn-neutral", "data-key": "update:version",
+      onclick: () => updateAction(version) }, T.appUpdate.checkNow));
 }
 
 // The rows (and the lines of an install that stopped under them) drawn again from a reply; null takes them away.
@@ -267,9 +277,14 @@ function drawUpdate(table, reply) {
   if (!r) return;
   update.nodes = r.rows.map((row) => h("div", { class: "row st-pair" }, cell(row.label, "secondary"), cell(row.value), updateEnd(row)));
   table.append(...update.nodes);
+  const check = checkButton(r.rows);
+  if (check) {
+    table.after(check);
+    update.nodes.push(check);
+  }
   if (r.lines.length) {
     const lines = h("div", { class: "caveats" }, r.lines.map(problemLine));
-    table.after(lines);
+    (check || table).after(lines);
     update.nodes.push(lines);
   }
 }

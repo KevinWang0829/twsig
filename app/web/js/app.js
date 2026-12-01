@@ -31,7 +31,7 @@
 import { T } from "./text.js";
 import { h, clear } from "./ui/dom.js";
 import { icon } from "./ui/icon.js";
-import { dialog, guard, problemLine, closeAll, onClosed as onDialogClosed } from "./ui/dialog.js";
+import { dialog, guard, closableLine, closeAll, onClosed as onDialogClosed } from "./ui/dialog.js";
 import { get, post, load, runAndWait, recalc } from "./api.js";
 import { acceptCopy, moveWindow } from "./shell.js";
 import { needsRecalc, onList } from "./model/events.js";
@@ -81,6 +81,7 @@ const state = {
   watching: false,    // polling a run someone else started
   stopped: false,     // the key no longer works: nothing more is drawn
   offlineShown: false, // the header carries the offline line
+  dismissed: new Set(), // header lines the user closed: the run they belong to and the line (renderHeader)
   setup: false,       // first-time setup is shown instead of the seven pages
   writing: 0,         // POSTs sent and not answered yet
   away: false,        // the window was left (blurred or hidden) since it last came back
@@ -130,7 +131,7 @@ function renderHeader(extra = []) {
   if (state.setup) return renderSetupHeader();
   el.top.hidden = false;
   el.update.hidden = false;
-  const vm = state.vm || { title: T.noList, sub: "", problems: [], notes: [], canRestart: false, running: false };
+  const vm = state.vm || { title: T.noList, sub: "", problems: [], notes: [], canRestart: false, running: false, stamp: "" };
   el.title.textContent = vm.title;
   el.sub.textContent = vm.sub;
   el.sub.hidden = vm.sub === "";
@@ -141,8 +142,20 @@ function renderHeader(extra = []) {
   el.updateLabel.hidden = !running;
   const problems = [...new Set([...vm.problems, ...state.notice, ...extra])];
   state.offlineShown = extra.includes(T.offline);
-  clear(el.lines).append(...vm.notes.map(problemLine), ...problems.map(problemLine));
+  // a closed line stays closed for the run it belongs to (vm.stamp); a later run that writes it again shows it again
+  const keyOf = (line) => `${vm.stamp}\n${line}`;
+  const shown = [...vm.notes, ...problems].filter((line) => !state.dismissed.has(keyOf(line)));
+  clear(el.lines).append(...shown.map((line, i) => closableLine(line, () => dismissLine(keyOf(line), shown, i), `line:${i}`)));
   el.restart.hidden = !vm.canRestart || running;
+}
+
+// Closing a line: it is remembered (for this session of the app) and the header drawn again; focus goes to the next
+// line's close button, else to the title.
+function dismissLine(key, shown, i) {
+  state.dismissed.add(key);
+  renderHeader();
+  const next = el.lines.querySelectorAll(".line-close")[Math.min(i, shown.length - 2)];
+  (next || el.title).focus();
 }
 
 function renderSetupHeader() {

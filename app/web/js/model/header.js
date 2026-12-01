@@ -1,6 +1,8 @@
 // The header: which list this is, the notes about it, and every problem line. Pure: no DOM, no clock.
-//   build(data, ctx) -> {title, sub, problems: string[], notes: string[], canRestart: boolean, running: boolean}
-// `data` is api.load()'s result; `problems` are the lines exactly as the server wrote them, once each.
+//   build(data, ctx) -> {title, sub, problems: string[], notes: string[], canRestart: boolean, running: boolean, stamp}
+// `data` is api.load()'s result; `problems` are the server's lines, once each, the common ones in the app's words
+// (T.problemText); `stamp` is the time of the run they belong to (status ran_at, "" without one): a line the user
+// closed stays closed until a later run writes it again.
 import { T } from "../text.js";
 import { DASH, dayTitle, md } from "../format.js";
 
@@ -46,7 +48,7 @@ export function build(data, ctx) {
 
   const anchorLines = lines(anchor && anchor.problems);
   const refused = Object.values(data.problems || {}).flatMap(lines);
-  const problems = [...new Set([...lines(status && status.problems), ...anchorLines, ...refused])];
+  const problems = [...new Set([...lines(status && status.problems), ...anchorLines, ...refused].map(T.problemText))];
 
   // dates carry their year unless it is today's (ruling R25); the title keeps its own form
   const today = ctx ? ctx.today : undefined;
@@ -70,5 +72,6 @@ export function build(data, ctx) {
     notes,
     canRestart: anchorLines.length > 0,
     running: Boolean(run && run.running === true),
+    stamp: status && typeof status.ran_at === "string" ? status.ran_at : "",
   };
 }

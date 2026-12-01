@@ -81,6 +81,13 @@ export function problemLine(line) {
   return h("p", { class: "alert-line" }, icon("alert"), h("span", null, line));
 }
 
+// The same line with a close button at its end (the header's lines): onClose takes it away.
+export function closableLine(line, onClose, key) {
+  return h("div", { class: "alert-line closable" }, icon("alert"), h("span", null, line),
+    h("button", { type: "button", class: "line-close", "data-key": key, "aria-label": T.dismissLine(line), title: T.dismiss,
+      onclick: onClose }, icon("close")));
+}
+
 export function dialog({ title, body, submit, cancel }) {
   const entry = { dismiss: () => teardown(false) };
   slot.claim(entry);

@@ -22,10 +22,11 @@ const MODELS = { today, holdings, candidates, ideas, scorecard, settings, setup,
 
 // Keys whose values are not shown as text: the engine's own rows carried as read (data, item, candidate, action,
 // event, lot, idea), the list days a page sends back to the server or compares (takeover, waitingSince,
-// listedOn, planDate, listDay), a chart's points and marks (its axis labels are checked below), and the engine's problem
-// lines, which are shown as written (English, with their own timestamps).
+// listedOn, planDate, listDay), a chart's points and marks (its axis labels are checked below), the engine's problem
+// lines, which are shown as written unless the app has its own words for them (English, with their own timestamps),
+// and the header's stamp (the run the lines belong to, never shown).
 const INTERNAL = new Set(["data", "item", "candidate", "action", "event", "lot", "idea",
-  "takeover", "waitingSince", "listedOn", "planDate", "listDay", "points", "marks", "problems"]);
+  "takeover", "waitingSince", "listedOn", "planDate", "listDay", "points", "marks", "problems", "stamp"]);
 // Fields skipped only where they are the engine's row: a lot's `source` is the book's lot as read (the `source` of an
 // idea or a purchase is a word the page shows, and is checked).
 const INTERNAL_AT = [/\.lots\[\d+\]\.source$/];
