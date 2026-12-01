@@ -198,3 +198,10 @@
 **`macro`：** `VIXCLS`（1990-01-02）、`DFF`（1954-07-01）、`DFEDTARU` 與 `DFEDTARL`（2008-12-16，聯邦資金利率目標上下限）、`DGS10`（1962-01-02）、`DGS2`（1976-06-01）。
 各序列的最後一筆是下載當天（2026-12-01）FRED 上最新的交易日（`DFEDTARU/L` 為 2026-12-01，其餘 2026-11-27 或 11-30）。
 測試用 fixture：`tests/fixtures/fred_VIXCLS.csv`（前 30 列，真實回應前 30 列沒有 `.`，第 11 列的值手動改成 `.` 以測試略過缺值）、`tests/fixtures/fred_NASDAQSOX.csv`（前 30 列，含一列真實的空值）。
+
+**`tw_idx`（櫃買指數與櫃買報酬指數，2026-12-01 查證）：** 程式 `twsig.pick.sources_tpex_index`，寫進同一個 `us.db`。
+來源是櫃買中心「櫃買指數與報酬指數(月查詢)」頁（`/zh-tw/indices/stock-index/industrial/roe.html`）用的端點 `https://www.tpex.org.tw/www/zh-tw/indexInfo/ROE?date=YYYY/MM/01&response=json`：免金鑰、一個月一次請求、日期要用斜線（同 `sources/tpex.py`）。
+回應 `tables[0].fields` 為 `日期`、`櫃買指數`、`櫃買報酬指數(基期:94/12/30)`；日期是民國緊湊式（`1151102`），轉成 ISO 後存；`name` 為 `櫃買指數`、`櫃買報酬指數`。頁面說明起點是民國 95 年 1 月（2006-01），報酬指數與價格指數同時開始，沒有比 2007 晚；本次只抓 2007-01 起。沒有資料的月份回 `data: []`（`stat` 為 ok）。
+另有「櫃買指數(月查詢)」（`indexInfo/inx`，1999-09 起，含開高低收）但沒有報酬指數，不用。
+請求間隔 `update.EXCHANGE_PAUSE`（1.7 秒）。進度記在 `done(stage="tpex_idx", key="YYYY-MM")`，過去的月份完成即標記，當月只寫入不標記。測試用 fixture：`tests/fixtures/tpex_index_200701.json`（2007-01 的真實回應）。
+實際下載（2026-12-01，240 個月份請求）：兩個指數各 4891 筆，2007-01-02 至 2026-12-01；過去 239 個月已標記完成，2026-12 未標記。
