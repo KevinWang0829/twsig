@@ -304,7 +304,7 @@ function listSection(vm) {
   return [
     bar,
     grid(W.section.list,
-      head("list", [""], [""], [W.head.shares, "num"], [W.head.amount, "num"], [W.head.reason], [""]),
+      head("list", [T.col.signal], [T.col.stock], [W.head.shares, "num"], [W.head.amount, "num"], [W.head.reason], [""]),
       vm.rows.map((row) => listRow(row, vm))),
     problemsPlace("list"),
     summary(vm.summary),

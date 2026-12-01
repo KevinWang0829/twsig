@@ -33,7 +33,7 @@ function grid(wide) {
 export function candidateHead(wide = false) {
   const H = W.candidateHead;
   return h("div", { class: `row head ${grid(wide)}`, "aria-hidden": "true" },
-    cell(""), cell(""), cell(H.close, "num clip"), cell(H.rank, "num clip"), cell(H.distance, "num clip c-distance"),
+    cell(T.col.stock), cell(T.col.kind), cell(H.close, "num clip"), cell(H.rank, "num clip"), cell(H.distance, "num clip c-distance"),
     cell(H.level, "small clip c-level"), cell(""), cell(""));
 }
 

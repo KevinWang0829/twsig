@@ -107,7 +107,7 @@ function mineSection(vm) {
   if (vm.mine.length === 0) return null;
   return [
     h("h2", null, C.section.mine),
-    head("mine", [[""], [C.head.place, "num"], [C.head.ratio, "num"], [C.head.rank, "num"]]),
+    head("mine", [[T.col.stock], [C.head.place, "num"], [C.head.ratio, "num"], [C.head.rank, "num"]]),
     vm.mine.map((m) => h("div", { class: "row mine" },
       stockLink(m, holdingHref(m.code), `holding:${m.code}`), cell(m.place, "num"), cell(m.ratio, "num"), cell(m.rank, "num"))),
   ];
@@ -134,7 +134,7 @@ function rankingSection(vm) {
   const H = C.head;
   return [
     h("h2", null, C.section.ranking),
-    head("rank", [[H.place, "num"], [""], [H.ratio, "num"], [H.rank, "num"], [H.close, "num c-close"], [H.distance, "num c-distance"], [""]]),
+    head("rank", [[H.place, "num"], [T.col.stock], [H.ratio, "num"], [H.rank, "num"], [H.close, "num c-close"], [H.distance, "num c-distance"], [""]]),
     rows,
     toggle,
   ];

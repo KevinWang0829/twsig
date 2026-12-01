@@ -54,7 +54,7 @@ const register = opened(() => openIdeaDialog(page.app, { data: page.vm.data }));
 const buy = opened((r) => buyDialog(page.app, r, page.vm.data));
 const end = opened((r) => endDialog(page.app, r, page.vm.data));
 
-const HEAD = [[""], [""], [I.head.date, "num"], [I.head.source], [I.head.since, "num"], [I.head.core, "num i-core"],
+const HEAD = [[T.col.stock], [""], [I.head.date, "num"], [I.head.source], [I.head.since, "num"], [I.head.core, "num i-core"],
   [I.head.rank, "num i-rank"], [""]];
 
 function head(labels) {
@@ -112,7 +112,7 @@ export function render(root, vm, app) {
     vm.open.length ? [h("h2", null, I.section.open), head(HEAD), vm.open.map(openRow)] : null,
     h("div", { class: "section-problems", "data-problems": "ideas", role: "status" }),
     vm.ended.length
-      ? [h("h2", null, I.section.ended), head([[""], [""], [I.head.date, "num"], [I.head.source], [""], ["", "i-core"], ["", "i-rank"], [""]]),
+      ? [h("h2", null, I.section.ended), head([[T.col.stock], [""], [I.head.date, "num"], [I.head.source], [""], ["", "i-core"], ["", "i-rank"], [""]]),
         vm.ended.map(endedRow)]
       : null));
 }

@@ -83,7 +83,7 @@ function chartAction(s) {
 
 // ---- the list
 
-const STOCK_HEAD = [[""], [H.head.shares, "num"], [H.head.close, "num"], [H.head.line, "num"], [H.head.distance, "num"],
+const STOCK_HEAD = [[T.col.stock], [H.head.shares, "num"], [H.head.close, "num"], [H.head.line, "num"], [H.head.distance, "num"],
   [H.head.since, "num c-since"], [H.head.core, "num c-core"], [H.head.rank, "num c-rank"], [H.head.breach, "num"], [""]];
 
 // Every section of the list but the stocks sold shares the stock table's grid, its figures in columns 2 to 5 (which
@@ -143,7 +143,7 @@ function coreSection(vm) {
     heading(H.section.core),
     c
       ? [
-        head("stocks", padHead([[""], [H.head.shares, "num"], [H.head.close, "num"], [H.head.since, "num"], [""]])),
+        head("stocks", padHead([[T.col.stock], [H.head.shares, "num"], [H.head.close, "num"], [H.head.since, "num"], [""]])),
         h("div", { class: "row stocks" },
           padded([stockCell(c, []), cell(c.shares, "num"), closeCell(c), cell(c.since, "num"), cell("")]),
           rowActions(c, [chartAction(c)], `more:${c.code}`)),
@@ -157,7 +157,7 @@ function soldSection(vm) {
   return [
     heading(H.section.sold),
     // a grid of its own: its two day columns are as wide as a day with its year when one carries it (R25)
-    head("sold-grid", [[""], [H.head.sellDate, "num"], [H.head.metOn, "num"], [H.head.left, "num"], [H.head.level, "num"], [""]]),
+    head("sold-grid", [[T.col.stock], [H.head.sellDate, "num"], [H.head.metOn, "num"], [H.head.left, "num"], [H.head.level, "num"], [""]]),
     vm.sold.map((s) => h("div", { class: "row sold-grid" },
       stockCell(s, []), cell(s.sellDate, "num"), cell(s.metOn, "num"), cell(s.left, "num"), cell(s.level, "num secondary"),
       rowActions(s, [chartAction(s)], `more:${s.code}`))),
@@ -168,7 +168,7 @@ function othersSection(vm) {
   return [
     heading(H.section.others),
     // the amounts take columns 3 and 4, so a large one has room at any width
-    head("stocks", padHead([[""], [H.head.shares, "num"], [H.head.value, "num span2"], [""]], 5)),
+    head("stocks", padHead([[T.col.item], [H.head.shares, "num"], [H.head.value, "num span2"], [""]], 5)),
     vm.others.map((o) => h("div", { class: "row stocks" },
       padded([cell(o.name, "name"), cell(o.shares, "num"), cell(o.value, "num span2"), cell("")], 5), cell(""))),
     h("div", { class: "row stocks" }, padded([cell(H.cash, "name"), cell(""), cell(vm.cash, "num span2"), cell("")], 5), cell("")),

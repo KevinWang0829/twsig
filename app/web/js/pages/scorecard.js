@@ -80,7 +80,7 @@ function sourcesSection(vm) {
     h("h2", null, S.section.sources),
     vm.sources.length
       ? [
-        head("sc-src", [[""], [H.bought, "num"], [H.boughtBeat, "num"], [H.notBought, "num"], [H.notBoughtBeat, "num"]]),
+        head("sc-src", [[T.col.source], [H.bought, "num"], [H.boughtBeat, "num"], [H.notBought, "num"], [H.notBoughtBeat, "num"]]),
         vm.sources.map((s) => h("div", { class: "row sc-src" },
           cell(s.name, "name"), cell(s.bought, "num"), cell(s.boughtBeat, "num"), cell(s.notBought, "num"), cell(s.notBoughtBeat, "num"))),
       ]
@@ -169,7 +169,7 @@ function buyRow(r) {
 function saleHead(vm) {
   const H = S.head;
   return h("div", { class: "row head sc-sale", "aria-hidden": "true" },
-    cell(H.day), cell(""), cell(H.close, "num s-close"), cell(H.shares, "num s-shares"), cell(H.fill, "num s-fill"), cell(H.result),
+    cell(H.day), cell(T.col.stock), cell(H.close, "num s-close"), cell(H.shares, "num s-shares"), cell(H.fill, "num s-fill"), cell(H.result),
     h("div", { class: "since-head" }, h("div", { class: "since-title" }, S.sinceList), cell(H.stock, "num"), cell(H.core, "num")),
     cell(vm.heads.higher));
 }
@@ -195,7 +195,7 @@ function itemsSection(vm) {
       ? [
         h("h3", null, S.buys),
         block(vm.years.buys,
-          head("sc-buy", [[H.day], [""], [H.source, "s-source"], [H.result], [H.fill, "num s-fill"], [H.vsOpen, "num s-vsopen"],
+          head("sc-buy", [[H.day], [T.col.stock], [H.source, "s-source"], [H.result], [H.fill, "num s-fill"], [H.vsOpen, "num s-vsopen"],
             [H.stock, "num"], [H.core, "num"], [H.beat]]),
           table("buys", vm.buys, buyRow)),
       ]
@@ -215,7 +215,7 @@ function ideaGroup(title, rows, years) {
   const H = S.ideaHead;
   return [
     h("h3", null, title),
-    block(years, head("sc-idea", [[""], [H.date, "num"], [H.source], [H.stock, "num"], [H.core, "num"], [""]]), rows.map(ideaRow)),
+    block(years, head("sc-idea", [[T.col.stock], [H.date, "num"], [H.source], [H.stock, "num"], [H.core, "num"], [""]]), rows.map(ideaRow)),
   ];
 }
 

@@ -10,6 +10,8 @@ export const T = {
   month: (month) => `${month} 月`,
   yearMonth: (year, month) => `${year} 年 ${month} 月`,
   navLabel: "頁面",
+  // the heads of the columns that say what a row is: every table of stocks names its first columns
+  col: { signal: "訊號", stock: "股票", kind: "種類", item: "項目", source: "來源" },
   forOpen: (day) => `${day} 開盤`,
   planSub: (day, kind) => `依 ${day} 收盤計算・${kind}`,
   kind: { provisional: "暫定", final: "正式" },
