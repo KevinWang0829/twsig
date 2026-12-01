@@ -175,7 +175,7 @@ echo "signed: $count Mach-O files in the payload, then the bundle" >&2
 
 # 8. The zip, made before the bundle enters the repository's folder; without extended attributes (the system's
 #    provenance marks would come along as ._ files).
-zip="股票提醒-$version-arm64.zip"
+zip="twsig-desk-$version-arm64.zip"      # ASCII: GitHub drops other characters from an asset's name
 (cd "$tmp" && ditto -c -k --norsrc --noextattr --noacl --keepParent "$name" "$zip")
 
 mkdir -p "$out"

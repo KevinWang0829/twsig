@@ -35,7 +35,7 @@ def test_one_version_number():
     swift = (MAC / "Sources" / "DeskCore" / "Version.swift").read_text(encoding="utf-8")
     assert re.search(r'static let string = "([^"]+)"', swift).group(1) == version
     script = (MAC / "package.sh").read_text(encoding="utf-8")
-    assert 'zip="股票提醒-$version-arm64.zip"' in script
+    assert 'zip="twsig-desk-$version-arm64.zip"' in script
     assert "plutil -extract CFBundleShortVersionString raw" in script
 
 
@@ -83,7 +83,7 @@ def packaged(tmp_path_factory):
     assert r.returncode == 0, r.stdout + r.stderr
     assert _listing(USER_BUILD) == before
     version = _info_version()
-    app, zipped = out / NAME, out / f"股票提醒-{version}-arm64.zip"
+    app, zipped = out / NAME, out / f"twsig-desk-{version}-arm64.zip"
     assert r.stdout.strip().splitlines()[-2:] == [str(app), str(zipped)]
     return app, zipped
 

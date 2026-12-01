@@ -6,7 +6,7 @@
 
 ## 下載
 
-到 GitHub 的 Releases 下載 `股票提醒-0.2.0-arm64.zip`（只給 Apple 晶片的 Mac，macOS 13 以上），解開後把 `股票提醒.app` 先拖進「應用程式」資料夾再打開。App 自己帶著 Python 和引擎，不用另外裝任何東西。第一次打開時 macOS 會說無法確認開發者：到「系統設定 → 隱私權與安全性」按「仍要打開」。資料放在哪裡、搬到另一台 Mac、更新 App，見 `docs/Mac外殼.md` 第十一節。
+到 GitHub 的 Releases 下載 `twsig-desk-0.2.0-arm64.zip`（只給 Apple 晶片的 Mac，macOS 13 以上），解開後把 `股票提醒.app` 先拖進「應用程式」資料夾再打開。App 自己帶著 Python 和引擎，不用另外裝任何東西。第一次打開時 macOS 會說無法確認開發者：到「系統設定 → 隱私權與安全性」按「仍要打開」。資料放在哪裡、搬到另一台 Mac、更新 App，見 `docs/Mac外殼.md` 第十一節。
 
 ## 組成
 

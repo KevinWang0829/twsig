@@ -237,7 +237,7 @@ app/mac/build.sh
 app/mac/package.sh
 ```
 
-它只做建置，不安裝、不打開、不碰排程，也不碰 `app/mac/build/`。第一次要網路：從 python-build-standalone 的 GitHub 發行頁下載 Python（核對發行頁的 SHA256SUMS 和寫死在腳本裡的檢查碼），從 PyPI 下載套件（核對寫死在腳本裡的雜湊）；都存在 `app/mac/.build/payload-cache/`，之後就不用網路。和 `build.sh` 一樣在系統的暫存資料夾組好、用臨時簽章簽好（`payload` 裡每一個執行檔和程式庫各簽一次，再簽整個 App，最後 `codesign --verify --deep --strict` 檢查），做好 zip，再把 App 和 `股票提醒-0.2.0-arm64.zip` 搬到 `app/mac/dist/`（可以多給一個資料夾）。最後印出這兩個路徑。
+它只做建置，不安裝、不打開、不碰排程，也不碰 `app/mac/build/`。第一次要網路：從 python-build-standalone 的 GitHub 發行頁下載 Python（核對發行頁的 SHA256SUMS 和寫死在腳本裡的檢查碼），從 PyPI 下載套件（核對寫死在腳本裡的雜湊）；都存在 `app/mac/.build/payload-cache/`，之後就不用網路。和 `build.sh` 一樣在系統的暫存資料夾組好、用臨時簽章簽好（`payload` 裡每一個執行檔和程式庫各簽一次，再簽整個 App，最後 `codesign --verify --deep --strict` 檢查），做好 zip，再把 App 和 `twsig-desk-0.2.0-arm64.zip` 搬到 `app/mac/dist/`（可以多給一個資料夾）。最後印出這兩個路徑。
 
 ### 移除
 
