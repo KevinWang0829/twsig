@@ -1,0 +1,11 @@
+data/
+.venv/
+*.db
+spike/data/
+.superpowers/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+app/mac/.build/
+app/mac/build/
+.DS_Store

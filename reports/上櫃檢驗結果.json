@@ -1,0 +1,171 @@
+{
+ "asof": "2026-11-26",
+ "checks": {
+  "exit": {
+   "D_hold": -0.3861250843035023,
+   "D_rule": -0.24952727555547802,
+   "gap": 0.037977829310971344,
+   "gap_clusters": 18,
+   "gap_t": 1.883428228318574,
+   "n": 5204,
+   "passed": true,
+   "period": [
+    "2008-01-01",
+    "2026-11-26"
+   ],
+   "reduction": 0.35376569485098663,
+   "rule": "MA60",
+   "stocks": 831,
+   "thresholds": {
+    "gap_min": -0.015,
+    "reduction_min": 0.3
+   }
+  },
+  "limit_up": {
+   "clusters": 48,
+   "diff": 0.015084530228765604,
+   "n0": 5947,
+   "n1": 750,
+   "n_days": 48,
+   "n_days_used": 48,
+   "passed": true,
+   "period": [
+    "2008-01-01",
+    "2026-11-26"
+   ],
+   "t": 3.693527605088856,
+   "thresholds": {
+    "diff_min": 0.0051,
+    "t_min": 2.0
+   }
+  },
+  "revenue": {
+   "clusters": 216,
+   "diff": 0.06965893923195891,
+   "months": 216,
+   "n0": 7063,
+   "n1": 7063,
+   "passed": true,
+   "period": [
+    "2008-01-01",
+    "2026-11-26"
+   ],
+   "t": 10.618072961146352,
+   "thresholds": {
+    "diff_min": 0.0124,
+    "t_min": 2.0
+   }
+  },
+  "washout": {
+   "clusters": 96,
+   "diff": 0.025209775355874063,
+   "n0": 144,
+   "n1": 117,
+   "n_classified": 261,
+   "n_events": 1319,
+   "passed": false,
+   "periods": {
+    "2008-2018": {
+     "clusters": 49,
+     "diff": -0.008809567461699414,
+     "n0": 55,
+     "n1": 40,
+     "n_classified": 95,
+     "n_events": 581,
+     "period": [
+      "2008-01-01",
+      "2018-12-31"
+     ],
+     "t": -0.21330202311857582
+    },
+    "2019-": {
+     "clusters": 43,
+     "diff": 0.06468744870604645,
+     "n0": 86,
+     "n1": 61,
+     "n_classified": 147,
+     "n_events": 664,
+     "period": [
+      "2019-01-01",
+      "2026-11-26"
+     ],
+     "t": 1.2581635105223445
+    },
+    "whole": {
+     "clusters": 96,
+     "diff": 0.025209775355874063,
+     "n0": 144,
+     "n1": 117,
+     "n_classified": 261,
+     "n_events": 1319,
+     "period": [
+      "2008-01-01",
+      "2026-11-26"
+     ],
+     "t": 0.7475601277140669
+    }
+   },
+   "t": 0.7475601277140669,
+   "thresholds": {
+    "diff_above": 0.00585,
+    "parts_above": 0.0,
+    "t_min": 2.0
+   }
+  }
+ },
+ "commit": "1c6964b0408ba82c963e8155c30b41f087226249",
+ "data": {
+  "listed": {
+   "complete_through": "2026-11-26",
+   "days_in_period": 4641,
+   "last_date": "2026-11-26"
+  },
+  "otc": {
+   "complete_through": "2026-11-26",
+   "days_in_period": 4641,
+   "last_date": "2026-11-26"
+  }
+ },
+ "levels": {
+  "exit": "通過",
+  "limit_up": "通過",
+  "revenue": "通過",
+  "washout": "不採用"
+ },
+ "masked": [
+  {
+   "code": "5491",
+   "date": "2007-07-16",
+   "first": "2007-07-16",
+   "last": "2008-07-17",
+   "universe_days_removed": 137
+  },
+  {
+   "code": "3086",
+   "date": "2007-07-30",
+   "first": "2007-07-30",
+   "last": "2008-08-01",
+   "universe_days_removed": 63
+  },
+  {
+   "code": "8121",
+   "date": "2007-08-08",
+   "first": "2007-08-08",
+   "last": "2008-08-12",
+   "universe_days_removed": 35
+  }
+ ],
+ "period": [
+  "2008-01-01",
+  "2026-11-26"
+ ],
+ "rule": "MA60",
+ "thresholds": {
+  "exit_gap": -0.015,
+  "exit_reduction": 0.3,
+  "lu_min": 0.0051,
+  "rev_min": 0.0124,
+  "t_min": 2.0,
+  "wash_min": 0.00585
+ }
+}

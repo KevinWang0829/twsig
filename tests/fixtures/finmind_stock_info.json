@@ -1,0 +1,55 @@
+{
+ "msg": "success",
+ "status": 200,
+ "data": [
+  {
+   "industry_category": "電子工業",
+   "stock_id": "2327",
+   "stock_name": "國巨*",
+   "type": "twse",
+   "date": "2026-11-27"
+  },
+  {
+   "industry_category": "電子零組件業",
+   "stock_id": "2327",
+   "stock_name": "國巨*",
+   "type": "twse",
+   "date": "2026-11-27"
+  },
+  {
+   "industry_category": "光電業",
+   "stock_id": "3629",
+   "stock_name": "地心引力",
+   "type": "tpex",
+   "date": "2020-06-03"
+  },
+  {
+   "industry_category": "文化創意業",
+   "stock_id": "3629",
+   "stock_name": "地心引力",
+   "type": "tpex",
+   "date": "2026-11-27"
+  },
+  {
+   "industry_category": "文化創意業",
+   "stock_id": "3086",
+   "stock_name": "華義*",
+   "type": "tpex",
+   "date": "2026-11-27"
+  },
+  {
+   "industry_category": "電機機械",
+   "stock_id": "4578",
+   "stock_name": "總格精密",
+   "type": "emerging",
+   "date": "2024-04-25"
+  },
+  {
+   "industry_category": "ETF",
+   "stock_id": "00732",
+   "stock_name": "國泰RMB短期報酬",
+   "type": "twse",
+   "date": "2026-06-04"
+  }
+ ]
+}

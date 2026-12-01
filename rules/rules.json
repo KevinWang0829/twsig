@@ -1,0 +1,369 @@
+{
+ "core": {
+  "benchmark_note": {
+   "accept_pp": 0.5,
+   "file": "reports/資料驗收.md",
+   "gap_pp": {
+    "2019": 0.53,
+    "2022": 0.42,
+    "2024": 0.49
+   }
+  },
+  "etf": "0050"
+ },
+ "crowd": {
+  "crash_fall": -0.3,
+  "crash_window": 60,
+  "evidence": {
+   "design": {
+    "all_crash": 0.11381322957198443,
+    "bottom_third_crash": 0.08163265306122448,
+    "top_third_crash": 0.12973760932944606
+   },
+   "holdout": {
+    "all_crash": 0.14368092263334936,
+    "bottom_third_crash": 0.07584269662921349,
+    "top_third_crash": 0.18048780487804877
+   }
+  },
+  "level": "參考",
+  "ref_file": "crowd_ref.json",
+  "ref_sha256": "dacffc53d7a7cb3353deb0fb7e4d51ab3bc709bc4c4608bade2d582a036ab4ba",
+  "runup": 0.5,
+  "window": 60
+ },
+ "decided_on": "2026-11-28",
+ "exit": {
+  "cost_pp": null,
+  "evidence": {
+   "backtest": [
+    {
+     "exit_rule": "MA60",
+     "full": {
+      "cagr": 0.15178947458966086,
+      "mdd": -0.541959382873074
+     },
+     "p2": {
+      "cagr": 0.29516540705131045,
+      "mdd": -0.37420199388080994
+     },
+     "rebuy": false,
+     "role": "selection",
+     "scenario": "w=0.4,exit=MA60,rebuy=0,trend=0",
+     "share": 0.4,
+     "trend": false
+    },
+    {
+     "exit_rule": "HOLD250",
+     "full": {
+      "cagr": 0.12036716987774587,
+      "mdd": -0.5836710371977822
+     },
+     "p2": {
+      "cagr": 0.2382114572188514,
+      "mdd": -0.36939054713007163
+     },
+     "rebuy": false,
+     "role": "control",
+     "scenario": "w=0.4,exit=HOLD250,rebuy=0,trend=0",
+     "share": 0.4,
+     "trend": false
+    },
+    {
+     "exit_rule": "MA60",
+     "full": {
+      "cagr": 0.16940949687229734,
+      "mdd": -0.5456000719834562
+     },
+     "p2": {
+      "cagr": 0.3303834680946649,
+      "mdd": -0.35571404588268934
+     },
+     "rebuy": true,
+     "role": "adopted_same_share",
+     "scenario": "w=0.4,exit=MA60,rebuy=1,trend=0",
+     "share": 0.4,
+     "trend": false
+    },
+    {
+     "exit_rule": "MA60",
+     "full": {
+      "cagr": 0.14309282961728342,
+      "mdd": -0.3054555654661436
+     },
+     "p2": {
+      "cagr": 0.25579546786758733,
+      "mdd": -0.3054555654661436
+     },
+     "rebuy": true,
+     "role": "main",
+     "scenario": "w=0.2,exit=MA60,rebuy=1,trend=1",
+     "share": 0.2,
+     "trend": true
+    }
+   ],
+   "core": {
+    "full": {
+     "cagr": 0.13304110972067718,
+     "mdd": -0.5575276934582176
+    },
+    "p2": {
+     "cagr": 0.26160167961188896,
+     "mdd": -0.33957005414581776
+    }
+   },
+   "listed_holdout_met": false,
+   "listed_reduction": [
+    0.32702127596802444,
+    0.2899715297585572
+   ],
+   "listed_rule": "MA60",
+   "otc": {
+    "gap": 0.037977829310971344,
+    "gap_min": -0.015,
+    "reduction": 0.35376569485098663
+   },
+   "reduction_min": 0.3
+  },
+  "level": "通過",
+  "ma_days": 60,
+  "rebuy": true,
+  "rebuy_evidence": {
+   "deepening": 0.003640689110382178,
+   "gain": 0.017620022282636483,
+   "no": {
+    "cagr": 0.15178947458966086,
+    "mdd": -0.541959382873074
+   },
+   "periods": {
+    "full": [
+     "2007-01-02",
+     "2026-11-26"
+    ],
+    "p1": [
+     "2007-01-02",
+     "2018-12-31"
+    ],
+    "p2": [
+     "2019-01-01",
+     "2026-11-26"
+    ]
+   },
+   "scenarios": {
+    "no": "w=0.4,exit=MA60,rebuy=0,trend=0",
+    "yes": "w=0.4,exit=MA60,rebuy=1,trend=0"
+   },
+   "segment_gain": {
+    "p1": 0.007545669804973842,
+    "p2": 0.035218061043354454
+   },
+   "yes": {
+    "cagr": 0.16940949687229734,
+    "mdd": -0.5456000719834562
+   }
+  },
+  "rebuy_high": 60,
+  "rebuy_level": "參考",
+  "rebuy_window": 120,
+  "rule": "MA60",
+  "shaken_out_share": [
+   0.4981994958588405,
+   0.5529750055297501
+  ]
+ },
+ "format": 1,
+ "notices": {
+  "level": "未檢驗"
+ },
+ "overall": {
+  "cagr": 0.14309282961728342,
+  "core_cagr": 0.13304110972067718,
+  "core_mdd": -0.5575276934582176,
+  "dd_ratio": 0.5478751442309029,
+  "drawdown_ok": false,
+  "gap_cagr": 0.010051719896606248,
+  "mdd": -0.3054555654661436,
+  "q4_main_passed": false,
+  "return_ok": true,
+  "share": 0.2,
+  "trend": true
+ },
+ "rebound": {
+  "false_start_share": [
+   0.4857142857142857,
+   0.4117647058823529
+  ],
+  "level": "參考",
+  "limit_up_evidence": {
+   "design": {
+    "diff": 0.010187434792866013,
+    "t": 3.803614152192315
+   },
+   "holdout": {
+    "diff": 0.01725028056936843,
+    "t": 2.495898105655242
+   },
+   "otc": {
+    "diff": 0.015084530228765604,
+    "t": 3.693527605088856
+   }
+  },
+  "limit_up_level": "通過"
+ },
+ "revenue": {
+  "evidence": {
+   "design": {
+    "diff": 0.02480655388507604,
+    "t": 5.465391410321778
+   },
+   "holdout": {
+    "diff": 0.06949718798736748,
+    "t": 8.580468110928122
+   },
+   "otc": {
+    "diff": 0.06965893923195891,
+    "t": 10.618072961146352
+   }
+  },
+  "level": "通過",
+  "otc_note": false,
+  "publish_day": 11
+ },
+ "shock": {
+  "drop": 0.07,
+  "history": {
+   "above200": {
+    "days_to_low_q1": 5.0,
+    "days_to_low_q3": 12.0,
+    "median_days_to_low": 9.0,
+    "median_further_fall": -0.05078880438451516,
+    "n": 11,
+    "share_higher_60": 0.8181818181818182
+   },
+   "all": {
+    "days_to_low_q1": 4.0,
+    "days_to_low_q3": 32.25,
+    "median_days_to_low": 12.0,
+    "median_further_fall": -0.059456582961777416,
+    "n": 38,
+    "share_higher_60": 0.7105263157894737
+   },
+   "below200": {
+    "days_to_low_q1": 4.0,
+    "days_to_low_q3": 34.5,
+    "median_days_to_low": 18.0,
+    "median_further_fall": -0.06024887081622943,
+    "n": 27,
+    "share_higher_60": 0.6666666666666666
+   }
+  },
+  "level": "參考",
+  "spacing": 40
+ },
+ "sources": {
+  "backtest": {
+   "commit": "e0aab987508195dfab5abcaffb1c1610c27180b4",
+   "path": "reports/回測結果.json",
+   "sha256": "2dd0b6758699dd0a1b0af10d8a8b1bc3c68a4387c25f20798467d40392443744",
+   "sha256_of": "raw file bytes"
+  },
+  "listed_facts": {
+   "asof": "2026-11-24",
+   "commit": "e2fcc92dd41d8fb927e41a8dde47f7d391ba9d29",
+   "functions": [
+    "twsig.studies.swing.summary(swing.trades(P))[sample]['exits'][rule]['shaken_out']",
+    "twsig.studies.descriptive.shock_lengths(tr)"
+   ]
+  },
+  "otc": {
+   "commit": "1c6964b0408ba82c963e8155c30b41f087226249",
+   "path": "reports/上櫃檢驗結果.json",
+   "sha256": "868036a203fe1caa20cd82f2a95283e9fcc9c894aae879fed6941e2aa120a92b",
+   "sha256_of": "raw file bytes"
+  },
+  "reproduce": {
+   "path": "data/derived/reproduce.json",
+   "sha256": "e256553c506840c8be3b5ff61f4fb6c716cd059627171e2d8aabdfa82ca16824",
+   "sha256_of": "canonical JSON without 'generated'"
+  }
+ },
+ "trend": {
+  "backtest": {
+   "exit_rule": "MA60",
+   "off": {
+    "full": {
+     "cagr": 0.13304110972067718,
+     "mdd": -0.5575276934582176,
+     "worst_year": -0.4331683897960824,
+     "worst_year_label": "2008"
+    },
+    "p1": {
+     "cagr": 0.05544005821811182,
+     "mdd": -0.5575276934582176,
+     "worst_year": -0.4331683897960824,
+     "worst_year_label": "2008"
+    },
+    "p2": {
+     "cagr": 0.26160167961188896,
+     "mdd": -0.33957005414581776,
+     "worst_year": -0.21374671620266772,
+     "worst_year_label": "2022"
+    },
+    "scenario": "w=0,exit=MA60,rebuy=1,trend=0",
+    "switches": {
+     "full": 0,
+     "p1": 0,
+     "p2": 0
+    }
+   },
+   "on": {
+    "full": {
+     "cagr": 0.1187716056944157,
+     "mdd": -0.2821765217243083,
+     "worst_year": -0.10559440146579857,
+     "worst_year_label": "2011"
+    },
+    "p1": {
+     "cagr": 0.058053755071463264,
+     "mdd": -0.21425931457875946,
+     "worst_year": -0.10559440146579857,
+     "worst_year_label": "2011"
+    },
+    "p2": {
+     "cagr": 0.2174539977253025,
+     "mdd": -0.2821765217243084,
+     "worst_year": -0.09930656746606559,
+     "worst_year_label": "2022"
+    },
+    "scenario": "w=0,exit=MA60,rebuy=1,trend=1",
+    "switches": {
+     "full": 24,
+     "p1": 15,
+     "p2": 9
+    }
+   }
+  },
+  "default_on": false,
+  "level": "參考",
+  "ma": 200
+ },
+ "version": "2026-11-28-eaf4e83f",
+ "washout": {
+  "enabled": false,
+  "evidence": {
+   "2008-2018": {
+    "diff": -0.008809567461699414,
+    "t": -0.21330202311857582
+   },
+   "2019-": {
+    "diff": 0.06468744870604645,
+    "t": 1.2581635105223445
+   },
+   "whole": {
+    "diff": 0.025209775355874063,
+    "t": 0.7475601277140669
+   }
+  },
+  "level": null
+ }
+}

@@ -1,0 +1,39 @@
+/* Design tokens: the only place a colour, a spacing step or a radius is written down as a number.
+   Every other stylesheet uses these variables. Spacing is on the 4px grid; radius runs from 8px to 40px.
+   The focus outline (2px wide, 2px offset, see app.css) is not spacing and is outside the 4px rule. */
+
+/* Geist, latin variable weights, vendored (SIL Open Font License 1.1, see ../vendor/geist/LICENSE).
+   Chinese is not in this file; it falls back to PingFang TC. */
+@font-face {
+  font-family: "Geist";
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+  src: url("../vendor/geist/geist-latin-wght-normal.woff2") format("woff2");
+}
+
+:root {
+  --bg: #000000;
+  --text: #EDEDED;
+  --text-secondary: #8C8C8C;
+  --hover: #141414;
+  --buy: #FF453A;
+  --sell: #32D74B;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+  --space-24: 96px;
+
+  --radius-s: 8px;
+  --radius-m: 16px;
+  --radius-l: 24px;
+  --radius-xl: 40px;
+
+  --font: "Geist", "PingFang TC", system-ui, sans-serif;
+}

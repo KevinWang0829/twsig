@@ -1,0 +1,7 @@
+{"settings": {"trend_rule": false, "stock_share": 0.2},
+ "holdings": [{"code": "2330", "buy_date": "2026-03-02", "shares": 100, "price": 950.0},
+              {"code": "2317", "buy_date": "2026-06-01", "shares": 1000, "price": 200.0},
+              {"code": "6488", "buy_date": "2026-04-01", "shares": 50, "price": 400.0},
+              {"code": "23O0", "buy_date": "2026-05-04", "shares": 100, "price": 50.0}],
+ "sold": [{"code": "2327", "sell_date": "2026-09-01"}],
+ "ideas": [{"code": "3008", "date": "2026-05-04", "source": "朋友", "reason": "營收創新高", "wrong_if": "跌破季線"}]}

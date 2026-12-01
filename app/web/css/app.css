@@ -1,0 +1,632 @@
+/* The page shell: a 152px navigation column and a content column that may shrink (min-width: 0), so the page
+   never scrolls sideways. The window itself never scrolls: the content column does, so an overscroll bounce moves
+   the content and never the navigation. Colours, spacing and radii come from tokens.css. */
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { background: var(--bg); color-scheme: dark; height: 100%; overflow: hidden; overscroll-behavior: none; }
+
+body {
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+[hidden] { display: none; }
+
+a { color: inherit; text-decoration: none; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+
+:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+/* An icon: an 18px glyph centred in a transparent 24px frame. */
+.icon { display: inline-flex; flex: none; width: 24px; height: 24px; align-items: center; justify-content: center; }
+
+/* Four columns: the two outer ones centre the 1200px of navigation and content in a wide window. The content
+   column also takes the outer column to its right, so its scrollbar sits at the window's edge. */
+.app {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 152px minmax(0, 1048px) minmax(0, 1fr);
+  height: 100vh;
+}
+
+nav {
+  grid-column: 2;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-12) var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+/* during first-time setup the nav is hidden but keeps its column, so the page does not move into it */
+nav[hidden] { display: flex; visibility: hidden; }
+
+nav a {
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-s);
+  color: var(--text-secondary);
+  font-weight: 500;
+}
+
+nav a:hover { background: var(--hover); }
+nav a[aria-current="page"] { color: var(--text); background: var(--hover); }
+
+.content {
+  grid-column: 3 / 5;
+  min-width: 0;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-12) var(--space-8) var(--space-24) var(--space-4);
+}
+/* what is in the content column keeps the width it has inside the 1048px column */
+.content > * { max-width: 1000px; }
+
+/* The header: the title with its sub line beside it and the update button at the right; under it the notes and the
+   problem lines, one 14px row each; under them the button that continues the record. Nothing boxed. */
+#top { min-width: 0; }
+#top:empty { display: none; }
+.top-line { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-width: 0; }
+.top-heading { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); min-width: 0; }
+.top-sub { color: var(--text-secondary); font-size: 14px; }
+.top-update {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+  padding: var(--space-2);
+  border-radius: var(--radius-s);
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+.top-update:hover:not([aria-disabled="true"]) { color: var(--text); background: var(--hover); }
+.top-update[aria-disabled="true"] { cursor: default; }
+.top-update[hidden] { display: none; }
+.top-update span:not(.icon) { padding-right: var(--space-1); }
+.top-lines { display: flex; flex-direction: column; min-width: 0; }
+.top-lines:not(:empty) { margin-top: var(--space-4); }
+.top-restart { margin-top: var(--space-4); }
+
+/* A note or a problem line: the alert icon in its 24px frame, then the text as received. */
+.alert-line { display: flex; align-items: flex-start; gap: var(--space-2); min-width: 0; font-size: 14px; line-height: 24px; overflow-wrap: anywhere; }
+
+h1:focus { outline: none; }
+h1:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+
+/* A line that stands for the whole main area (first set-up still to do, or the app must be reopened). */
+.page-line { margin-top: var(--space-12); color: var(--text-secondary); }
+
+/* The three kinds of button (DESIGN.md, section 6): .btn is the primary one, light with black text, at most one per
+   view (a dialog's submit is that dialog's one); .btn-neutral is every other real action; .btn-quiet is a row action
+   revealed by intent and a dialog's cancel. */
+.btn, .btn-neutral {
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-s);
+  font-weight: 500;
+}
+.btn { background: var(--text); color: var(--bg); }
+.btn-neutral { background: var(--hover); color: var(--text); }
+.btn:disabled, .btn-neutral:disabled { opacity: 0.4; cursor: default; }
+.btn-quiet { white-space: nowrap; padding: var(--space-2) var(--space-4); border-radius: var(--radius-s); background: transparent; color: var(--text-secondary); font-weight: 500; }
+.btn-quiet:hover:not(:disabled) { color: var(--text); background: var(--hover); }
+
+/* The dialog: one surface above a dimmed page, 24px radius, one soft shadow. The page behind does not scroll. */
+body.modal-open .content { overflow-y: hidden; }
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--space-4);
+  background: color-mix(in srgb, var(--bg) 72%, transparent);
+}
+.dialog {
+  width: 100%;
+  max-width: 480px;
+  max-height: 100%;
+  overflow-y: auto;
+  padding: var(--space-8);
+  border-radius: var(--radius-l);
+  background: var(--hover);
+  box-shadow: 0 24px 64px color-mix(in srgb, var(--bg) 64%, transparent);
+}
+.dialog h2 { margin: 0 0 var(--space-6); font-size: 18px; }
+.dialog-problems:not(:empty) { margin-top: var(--space-6); }
+.dialog-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-8); }
+#page { min-width: 0; }
+
+h1 { font-size: 18px; line-height: 24px; font-weight: 600; }
+h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-12) 0 var(--space-3); }
+
+/* Secondary actions appear by intent: a row (.row) keeps its actions (.act) hidden, by opacity so they stay
+   reachable, until the row is hovered or has keyboard focus inside it. Every page uses this one mechanism. */
+.row { min-width: 0; }
+.act { color: var(--text-secondary); }
+.act:hover { color: var(--text); }
+@media (hover: hover) {
+  .act { opacity: 0; }
+  .row:hover .act, .row:focus-within .act { opacity: 1; }
+  .act:has([aria-expanded="true"]) { opacity: 1; }
+}
+
+/* The Today page (the approved list-v3 layout). Rows are grids on the 4px grid; numbers are right-aligned with
+   tabular figures (set on body). Red and green only on the words 買進 and 賣出 of a row still to do. */
+.today .row, .holdings .row, .ideas .row, .candidates .row {
+  display: grid;
+  align-items: center;
+  column-gap: var(--space-4);
+  padding: var(--space-3);
+  margin: 0 calc(-1 * var(--space-3));
+  border-radius: 12px;
+}
+.today .row:not(.head):hover, .today .row:focus-within, .today .row:has(.more[aria-expanded="true"]),
+.holdings .row:not(.head):hover, .holdings .row:focus-within, .holdings .row:has(.more[aria-expanded="true"]),
+.ideas .row:not(.head):hover, .ideas .row:focus-within, .ideas .row:has(.more[aria-expanded="true"]),
+.candidates .row:not(.head):hover, .candidates .row:focus-within, .candidates .row:has(.more[aria-expanded="true"]) { background: var(--hover); }
+.today .head, .holdings .head, .ideas .head, .candidates .head { padding-top: var(--space-1); padding-bottom: var(--space-1); font-size: 14px; line-height: 20px; color: var(--text-secondary); white-space: nowrap; }
+/* a head wraps at its space (同期 | 0050) rather than run past its column */
+.today .head > div, .ideas .head > div, .candidates .head > div:not(.clip) { white-space: normal; word-break: keep-all; }
+.today .num, .holdings .num, .ideas .num, .candidates .num { text-align: right; white-space: nowrap; }
+.today .secondary, .holdings .secondary, .candidates .secondary { color: var(--text-secondary); }
+/* a heading row: when it is too narrow, its buttons move to their own line under the heading (a label never wraps) */
+.today .bar, .ideas .bar, .candidates .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); margin: var(--space-12) 0 var(--space-3); }
+.today .bar h2, .ideas .bar h2, .candidates .bar h2 { margin: 0; }
+.today .bar-buttons, .candidates .bar-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); }
+
+/* A row's own actions have a column of their own at the right of the row grid (.list and .cand), so they never
+   cover a cell, and nothing moves when they appear. On a wide window they are quiet text buttons; below 960px one
+   24px more button in a 24px column opens a menu of the same actions (ui/menu.js). */
+.today .row > .act, .holdings .row > .act, .ideas .row > .act, .candidates .row > .act { display: flex; justify-content: flex-end; align-items: center; min-width: 0; overflow: visible; }
+.act-wide { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-1); }
+.more {
+  display: none;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-s);
+  color: var(--text-secondary);
+}
+.more:hover, .more[aria-expanded="true"] { color: var(--text); }
+.today .act .btn-quiet, .holdings .act .btn-quiet, .ideas .act .btn-quiet, .candidates .act .btn-quiet { padding: 0 var(--space-2); font-size: 14px; line-height: 24px; white-space: nowrap; }
+.section-problems:not(:empty) { margin-top: var(--space-3); }
+
+/* Name (16px) and code (14px) share one 24px line box, so every row stays on the 4px grid. */
+.stock { display: flex; align-items: center; gap: var(--space-2); min-width: 0; height: 24px; white-space: nowrap; }
+.stock-name { font-weight: 500; line-height: 24px; overflow: hidden; text-overflow: ellipsis; }
+.stock-code { flex: none; font-size: 14px; line-height: 24px; color: var(--text-secondary); }
+/* A candidate's name opens its detail view: as wide as its text (the rest of the cell is not the link), the name
+   underlined under the pointer; the focus ring is the app's own. */
+.stock-link { justify-self: start; max-width: 100%; }
+.stock-link:hover .stock-name { text-decoration: underline; }
+
+/* shares up to 9,999,999 and amounts up to 99,999,999 keep their room at every width */
+.list { grid-template-columns: 48px 152px minmax(80px, 1fr) minmax(88px, 1fr) minmax(0, 2fr) 136px; }
+.verb { font-weight: 600; white-space: nowrap; }
+.verb.buy { color: var(--buy); }
+.verb.sell { color: var(--sell); }
+.list .reason { color: var(--text-secondary); }
+.list.closed, .list.closed .stock-name { color: var(--text-secondary); }
+
+.note { margin-top: var(--space-3); font-size: 14px; line-height: 20px; color: var(--text-secondary); }
+.nothing { color: var(--text-secondary); }
+
+.pending-action { grid-template-columns: 152px minmax(0, 1fr) minmax(0, 2fr) auto; }
+.today .pending-action { padding-top: var(--space-2); padding-bottom: var(--space-2); }
+.pending-action .btn-neutral { padding: var(--space-1) var(--space-4); }
+.alloc { grid-template-columns: 152px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr); }
+.slot { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+/* A candidate row (pages/candidate-rows.js, on the Today and the Candidates pages): the stock, its kind (with 未測,
+   so the kind cell never drops: ruling R23), close, revenue rank, distance to the 60-day line, level, state word and
+   actions. As the window narrows the level drops first, then the distance. On the Candidates page (.wide) the
+   actions column holds the tick and 加到點子. */
+/* the close keeps room for a price up to 9,999.99 (68px) at every width */
+.cand {
+  grid-template-columns: 144px minmax(96px, 1fr) minmax(68px, 1fr) minmax(72px, 1fr) minmax(56px, 1fr) minmax(112px, 2fr) 48px 56px;
+}
+.cand.wide {
+  grid-template-columns: 144px minmax(96px, 1fr) minmax(68px, 1fr) minmax(72px, 1fr) minmax(56px, 1fr) minmax(112px, 2fr) 48px 136px;
+}
+/* only the cells marked .clip may ellipsize; the stock (its name ellipsizes itself) and the kind cell never clip */
+.cand > .clip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cand > .stock { min-width: 0; }
+/* the kind word with 未測 is never cut (ruling R23): on a narrow column it wraps between its parts */
+.cand > .kind { word-break: keep-all; }
+.cand > .small { font-size: 14px; }
+
+@media (max-width: 1099px) {
+  .cand.wide .c-level { display: none; }
+  .today .cand, .candidates .cand { column-gap: var(--space-3); }
+  .cand.wide { grid-template-columns: 144px minmax(96px, 1fr) minmax(68px, 1fr) minmax(72px, 1fr) minmax(56px, 1fr) 48px 136px; }
+}
+@media (max-width: 959px) {
+  .list { grid-template-columns: 48px 152px minmax(80px, 1fr) minmax(88px, 1fr) minmax(0, 2fr) 24px; }
+  .cand .c-level { display: none; }
+  .cand, .cand.wide { grid-template-columns: 144px minmax(96px, 1fr) minmax(68px, 1fr) minmax(72px, 1fr) minmax(56px, 1fr) 48px 24px; }
+  .act-wide { display: none; }
+  .more { display: inline-flex; }
+}
+@media (max-width: 799px) {
+  .cand .c-distance { display: none; }
+  .cand, .cand.wide { grid-template-columns: 144px minmax(96px, 1fr) minmax(68px, 1fr) minmax(72px, 1fr) 48px 24px; }
+}
+
+/* The market strip: five figures, a label over its value; on a narrow window they fold into rows. */
+.market { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: var(--space-4); padding: var(--space-1) 0; }
+.figure { min-width: 0; white-space: nowrap; }
+.figure-label { font-size: 14px; line-height: 20px; color: var(--text-secondary); margin-bottom: var(--space-1); }
+.market-alerts { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-4); }
+/* Sentences never break inside a figure. Not keep-all: WebKit (the Mac app) breaks keep-all text after the point or
+   comma of a figure that stands among Chinese words (3. | 52). */
+.market-alert { word-break: normal; }
+.market-alert.secondary { font-size: 14px; line-height: 20px; }
+
+/* Fields of a dialog: a 14px label over its input; the message of a mistake under the input in secondary text. */
+.dialog:has(.fills) { max-width: 720px; }
+.fills { display: flex; flex-direction: column; gap: var(--space-6); }
+.fill-stock { display: flex; align-items: center; gap: var(--space-3); min-width: 0; margin-bottom: var(--space-2); }
+.fill-fields { display: grid; grid-template-columns: 136px repeat(4, minmax(0, 1fr)); gap: var(--space-3); }
+@media (max-width: 759px) { .fill-fields { grid-template-columns: repeat(auto-fill, minmax(136px, 1fr)); } }
+.fields { display: flex; flex-direction: column; gap: var(--space-3); }
+.field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.field-inline { display: grid; grid-template-columns: minmax(0, 1fr) 128px; align-items: center; column-gap: var(--space-3); }
+.field-inline .field-error { grid-column: 2; }
+.field-label, .field-error { font-size: 14px; line-height: 20px; color: var(--text-secondary); }
+.field input, .field textarea {
+  width: 100%;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-s);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+.field textarea { resize: none; }
+.field input[readonly], .field textarea[readonly] { color: var(--text-secondary); }
+.field input[aria-invalid="true"], .field textarea[aria-invalid="true"] { outline: 1px solid var(--text-secondary); }
+.field input[aria-invalid="true"]:focus-visible, .field textarea[aria-invalid="true"]:focus-visible { outline: 2px solid var(--text); }
+
+/* A row's menu (ui/menu.js): a small surface floating above the page, the one soft shadow; its items are quiet. */
+.menu {
+  position: fixed;
+  z-index: 10;
+  display: flex;
+  flex-direction: column;
+  min-width: 128px;
+  padding: var(--space-1);
+  border-radius: 12px;
+  background: var(--hover);
+  box-shadow: 0 8px 24px color-mix(in srgb, var(--bg) 64%, transparent);
+}
+.menu .btn-quiet { padding: var(--space-1) var(--space-3); font-size: 14px; line-height: 24px; text-align: left; white-space: nowrap; }
+.menu .btn-quiet:focus-visible { outline-offset: -2px; }
+
+/* The Holdings page. The stock table drops columns from the right as the window narrows, in this order: the core
+   over the same period, the revenue rank, the return since purchase (the detail view keeps them). */
+.holdings .row > div { min-width: 0; }
+/* A stock with its marks: the marks are never cut (ruling R23). When name, code and marks do not fit, the marks move
+   to a second line (the row grows by that line); only the name gives up room, with an ellipsis (it has a title). */
+.stock-cell { display: flex; flex-wrap: wrap; align-items: center; column-gap: var(--space-2); row-gap: 0; min-width: 0; }
+.stock-cell .stock { flex: 0 1 auto; max-width: 100%; }
+.mark { flex: none; font-size: 14px; line-height: 24px; color: var(--text-secondary); }
+.holdings .num .day-under { font-size: 14px; line-height: 20px; white-space: normal; }
+.holdings .day-under .part { display: inline-block; white-space: nowrap; }
+.holdings .breach-today { color: var(--sell); }
+/* A day column (the breach date, the sold table's days, a lot's breach) is as wide as a day with its year whenever
+   any day in the view carries one (ruling R25, the model's `years`), the same in every row; the stock column then
+   gives up the room. */
+/* The figure columns are sized for realistic values at every width: shares up to 9,999,999 (--hs), prices up to
+   9,999.99 (--hp); an amount up to 99,999,999 spans two price columns. */
+.holdings { --hd: 56px; --hn: 176px; --hn-narrow: 176px; --hs: 80px; --hp: 68px; }
+.holdings.years { --hd: 96px; --hn: 136px; --hn-narrow: 136px; }
+/* the heads 同期 0050 and 營收百分位 keep one line: their columns are 72px at the least */
+.stocks { grid-template-columns: minmax(var(--hn), 2fr) minmax(var(--hs), 1fr) repeat(2, minmax(var(--hp), 1fr)) repeat(2, minmax(56px, 1fr)) repeat(2, minmax(72px, 1fr)) minmax(var(--hd), 1fr) 136px; }
+.sold-grid { grid-template-columns: minmax(var(--hn), 2fr) repeat(2, minmax(var(--hd), 1fr)) repeat(2, minmax(56px, 1fr)) 136px; }
+.stocks .span2 { grid-column: span 2; }
+.stocks .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tools { display: flex; flex-wrap: wrap; gap: var(--space-3); margin-top: var(--space-12); }
+.lots { grid-template-columns: minmax(96px, 1fr) minmax(var(--hs), 1fr) minmax(var(--hp), 1fr) minmax(56px, 1fr) minmax(72px, 1fr) minmax(56px, 1fr) minmax(var(--hd), 1fr) minmax(56px, 1fr) 192px; }
+.lines { grid-template-columns: minmax(96px, 1fr) minmax(72px, 1fr) minmax(var(--hs), 1fr) minmax(var(--hp), 1fr) minmax(56px, 1fr) 136px; }
+.lines.voided > div:not(.act) { color: var(--text-secondary); }
+/* a head wraps at its space (同期 | 0050) rather than run past its column */
+.holdings .head > div { white-space: normal; word-break: keep-all; }
+
+@media (max-width: 1199px) {
+  .c-core { display: none; }
+  .stocks { grid-template-columns: minmax(var(--hn), 2fr) minmax(var(--hs), 1fr) repeat(2, minmax(var(--hp), 1fr)) repeat(2, minmax(56px, 1fr)) minmax(72px, 1fr) minmax(var(--hd), 1fr) 136px; }
+}
+@media (max-width: 1099px) {
+  .c-rank { display: none; }
+  /* the stocks' actions fold into the 24px more button here too, so the figure columns keep their room */
+  .stocks .act-wide { display: none; }
+  .stocks .more { display: inline-flex; }
+  .stocks { grid-template-columns: minmax(var(--hn), 2fr) minmax(var(--hs), 1fr) repeat(2, minmax(var(--hp), 1fr)) repeat(2, minmax(56px, 1fr)) minmax(var(--hd), 1fr) 24px; }
+  /* the lots' actions fold into the 24px more button here, and a lot's return on its price drops; a lot's breach day
+     and whether it was bought under its line never drop */
+  .c-onprice { display: none; }
+  .lots .act-wide { display: none; }
+  .lots .more { display: inline-flex; }
+  .lots { grid-template-columns: minmax(96px, 1fr) minmax(var(--hs), 1fr) minmax(var(--hp), 1fr) minmax(56px, 1fr) minmax(72px, 1fr) minmax(var(--hd), 1fr) minmax(56px, 1fr) 24px; }
+}
+@media (max-width: 959px) {
+  /* the figure columns keep room for large values: the gaps between them narrow instead */
+  .holdings .row { column-gap: var(--space-3); }
+  .stocks { grid-template-columns: minmax(var(--hn-narrow), 2fr) minmax(var(--hs), 1fr) repeat(2, minmax(var(--hp), 1fr)) repeat(2, minmax(56px, 1fr)) minmax(var(--hd), 1fr) 24px; }
+  .sold-grid { grid-template-columns: minmax(var(--hn-narrow), 2fr) repeat(2, minmax(var(--hd), 1fr)) repeat(2, minmax(56px, 1fr)) 24px; }
+  .lots { grid-template-columns: minmax(96px, 1fr) minmax(var(--hs), 1fr) minmax(var(--hp), 1fr) minmax(56px, 1fr) minmax(72px, 1fr) minmax(var(--hd), 1fr) minmax(56px, 1fr) 24px; }
+  .lines { grid-template-columns: minmax(96px, 1fr) minmax(72px, 1fr) minmax(var(--hs), 1fr) minmax(var(--hp), 1fr) minmax(56px, 1fr) 24px; }
+}
+@media (max-width: 879px) {
+  .c-since { display: none; }
+  /* a lot's 0050 over the same period drops before anything else of the lot */
+  .l-core { display: none; }
+  .lots { grid-template-columns: minmax(96px, 1fr) minmax(var(--hs), 1fr) minmax(var(--hp), 1fr) minmax(56px, 1fr) minmax(var(--hd), 1fr) minmax(56px, 1fr) 24px; }
+  .stocks { grid-template-columns: minmax(var(--hn-narrow), 2fr) minmax(var(--hs), 1fr) repeat(2, minmax(var(--hp), 1fr)) minmax(56px, 1fr) minmax(var(--hd), 1fr) 24px; }
+}
+
+/* The detail view: a way back, the stock, its chart, its lots, its facts, its ledger lines. */
+.back { display: inline-flex; align-items: center; gap: var(--space-1); margin-top: var(--space-8); color: var(--text-secondary); font-size: 14px; }
+.back:hover { color: var(--text); }
+.back-icon { display: inline-flex; transform: rotate(180deg); }
+.detail-title { margin-top: var(--space-4); font-size: 18px; }
+/* focused on entry so the keyboard starts here; it is not a control, so it has no outline */
+.detail-title:focus { outline: none; }
+.holdings h3, .candidates h3 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-8) 0 var(--space-3); }
+.caveats { display: flex; flex-direction: column; gap: var(--space-1); margin-top: var(--space-3); }
+.caveats .note { margin-top: 0; word-break: normal; }
+
+.chart { min-height: 240px; margin-top: var(--space-4); }
+/* a candidate's own figures, under its chart */
+.candidates.detail .chart + .market { margin-top: var(--space-4); }
+/* drawn 1:1 at the container's width (ui/chart.js redraws when it changes); max-width only covers the moment
+   between a narrowing and that redraw */
+.chart-svg { display: block; max-width: 100%; height: auto; overflow: visible; }
+.chart-price { fill: none; stroke: var(--text); stroke-width: 1.5; }
+.chart-line { fill: none; stroke: var(--text-secondary); stroke-width: 1.5; }
+.chart-mark.buy { fill: var(--buy); }
+.chart-mark.sell { fill: var(--sell); }
+.chart-label { fill: var(--text-secondary); font-size: 14px; }
+.chart-empty { color: var(--text-secondary); }
+
+/* Fields of the reconciliation dialogs. */
+.form-fact { display: flex; justify-content: space-between; gap: var(--space-3); }
+.form-line { font-size: 14px; line-height: 20px; color: var(--text-secondary); }
+.form-line:first-child, .form-line.plain { color: var(--text); font-size: 16px; line-height: 24px; }
+.form-line.plain + .form-line.plain { margin-top: var(--space-1); }
+.field-radios { display: flex; gap: var(--space-4); }
+.field-radio, .field-check { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; }
+.field .field-radio input { width: auto; padding: 0; }
+.field-radio .field-text, .field-check .field-text { white-space: nowrap; }
+.field-aside { font-size: 14px; color: var(--text-secondary); }
+.field-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-3); }
+.field-group-label { grid-column: 1 / -1; font-weight: 500; }
+.field-group + .field-group { margin-top: var(--space-3); }
+.field-group .field-check { grid-column: 1 / -1; }
+
+/* The Ideas page. A live idea's row: the stock, its state words, the day it was registered, its source, the return
+   since then and 0050's over the same period, the revenue rank, its actions; the user's own reason and wrong-if on
+   lines of their own under it, wrapping. As the window narrows the revenue rank drops first, then 0050's return. */
+.ideas .row > div { min-width: 0; }
+/* the day column is as wide as a day with its year when any idea's day carries one (ruling R25) */
+.ideas { --id: 56px; }
+.ideas.years { --id: 96px; }
+/* the heads 同期 0050 and 營收百分位 keep one line: their columns are 72px at the least */
+.ideas-grid { grid-template-columns: minmax(144px, 2fr) minmax(0, 2fr) var(--id) minmax(0, 1fr) minmax(64px, 1fr) repeat(2, minmax(72px, 1fr)) 144px; }
+.ideas .source { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* an idea's state words are never cut (ruling R23): they wrap between words on a narrow column */
+.ideas .marks { word-break: keep-all; }
+.ideas .marks { font-size: 14px; color: var(--text-secondary); }
+.ideas .row > .idea-notes { grid-column: 1 / -1; margin-top: var(--space-1); }
+/* the user's own line breaks are kept */
+.idea-notes p { font-size: 14px; line-height: 20px; color: var(--text-secondary); overflow-wrap: anywhere; white-space: pre-line; }
+.idea-note-label { margin-right: var(--space-2); }
+@media (max-width: 1099px) {
+  .i-rank { display: none; }
+  .ideas-grid { grid-template-columns: minmax(144px, 2fr) minmax(0, 2fr) var(--id) minmax(0, 1fr) minmax(64px, 1fr) minmax(72px, 1fr) 144px; }
+}
+@media (max-width: 959px) {
+  .i-core { display: none; }
+  .ideas-grid { grid-template-columns: minmax(144px, 2fr) minmax(0, 2fr) var(--id) minmax(0, 1fr) minmax(64px, 1fr) 24px; }
+}
+
+/* The Candidates page. The heading of the candidates carries the places left in secondary text. The holdings'
+   places and the ranking are rows of figures; the ranking drops the distance to the line, then the close, as the
+   window narrows. Nothing on it is a primary button. */
+.candidates .bar-heading { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); min-width: 0; }
+.candidates .places { font-size: 14px; color: var(--text-secondary); }
+.candidates .row > div { min-width: 0; }
+.mine { grid-template-columns: minmax(152px, 2fr) minmax(144px, 1fr) minmax(120px, 1fr) minmax(80px, 1fr); }
+.rank { grid-template-columns: 40px minmax(176px, 2fr) minmax(120px, 1fr) minmax(80px, 1fr) minmax(64px, 1fr) minmax(64px, 1fr) 88px; }
+/* the quiet button's text starts where the rows' text starts */
+.candidates .toggle { margin: var(--space-3) 0 0 calc(-1 * var(--space-4)); }
+@media (max-width: 959px) {
+  .rank .c-distance { display: none; }
+  .rank { grid-template-columns: 40px minmax(176px, 2fr) minmax(120px, 1fr) minmax(80px, 1fr) minmax(64px, 1fr) 24px; }
+}
+@media (max-width: 759px) {
+  .rank .c-close { display: none; }
+  .rank { grid-template-columns: 40px minmax(176px, 2fr) minmax(120px, 1fr) minmax(80px, 1fr) 24px; }
+}
+
+/* The Scorecard page. Read-only rows of figures: the account's two amounts with the chart and its legend, the
+   sources' four counts, the sales and the purchases, the ideas, the record. No red or green. Day and fill columns
+   are as wide as the table needs (a day may carry its year, ruling R25: .sc-table.years). As the window narrows
+   the sales drop the shares (≤1199px), the fills (≤1099px), the list's close (≤959px); the purchases drop the
+   fill against the open (≤1199px), the fill (≤1099px; a bought row then shows its fill's day with its result), the
+   source (≤879px). The list day, the stock, the result (with
+   清單是事後才寫的 under it), both returns and the higher or beat word never drop: a verdict always stands beside
+   the two figures it compares. */
+.scorecard .row {
+  display: grid;
+  align-items: center;
+  column-gap: var(--space-4);
+  padding: var(--space-3);
+  margin: 0 calc(-1 * var(--space-3));
+  border-radius: 12px;
+}
+.scorecard .row > div { min-width: 0; }
+.scorecard .row:not(.head):hover { background: var(--hover); }
+.scorecard .head { padding-top: var(--space-1); padding-bottom: var(--space-1); font-size: 14px; line-height: 20px; color: var(--text-secondary); align-items: end; }
+/* a head wraps at its spaces only when its column is genuinely too narrow */
+.scorecard .head > div { white-space: normal; word-break: keep-all; }
+.scorecard .num { text-align: right; white-space: nowrap; }
+.scorecard .head > .num { white-space: normal; }
+.scorecard .secondary { color: var(--text-secondary); }
+.scorecard .small { font-size: 14px; line-height: 20px; }
+.scorecard h3 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-6) 0 var(--space-2); color: var(--text-secondary); }
+.scorecard .note { word-break: normal; }
+.scorecard .toggle { margin: var(--space-3) 0 0 calc(-1 * var(--space-4)); }
+.account-day { font-size: 14px; line-height: 20px; color: var(--text-secondary); margin-bottom: var(--space-3); }
+.amounts { grid-template-columns: repeat(2, max-content); column-gap: var(--space-12); }
+.amount { font-size: 18px; line-height: 24px; font-weight: 600; }
+.legend { display: flex; flex-wrap: wrap; gap: var(--space-6); margin-top: var(--space-2); font-size: 14px; line-height: 20px; }
+.legend-item { display: inline-flex; align-items: center; gap: var(--space-2); }
+.legend-item .swatch { width: 16px; height: 2px; }
+.legend-item.value { color: var(--text); }
+.legend-item.value .swatch { background: var(--text); }
+.legend-item.benchmark { color: var(--text-secondary); }
+.legend-item.benchmark .swatch { background: var(--text-secondary); }
+/* a table's day and fill columns are the same width in every row: wide enough for a day with its year when any
+   day of that table carries one (the model's `years`), else for month/day */
+.sc-table { --sc-day: 56px; --sc-fill: 112px; }
+.sc-table.years { --sc-day: 96px; --sc-fill: 152px; }
+.flows { max-width: 480px; margin-top: var(--space-6); }
+.sc-flow { grid-template-columns: var(--sc-day) minmax(112px, 2fr) minmax(56px, 1fr) minmax(96px, 1fr); }
+.sc-src { grid-template-columns: minmax(128px, 2fr) repeat(4, minmax(64px, 1fr)); }
+.sc-src .name, .scorecard .source { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sc-sale .higher, .sc-buy .beat, .scorecard .result .part { white-space: nowrap; }
+/* the sales' two returns share one head (清單日收盤起) with 這一檔 and 0050 under it, on the row's own columns */
+.since-head { grid-column: span 2; display: grid; grid-template-columns: subgrid; row-gap: 0; }
+.since-title { grid-column: 1 / -1; text-align: right; white-space: nowrap; }
+/* a fill wraps only between its parts; a bought purchase's fill day joins its result once the fill column drops */
+.scorecard .s-fill .part { display: inline-block; white-space: nowrap; }
+/* a fill wraps inside its cell between its parts (never past the cell): several fills stay one per line */
+.scorecard .num.s-fill { white-space: normal; }
+.scorecard .s-trail, .scorecard .s-source-under { display: none; }
+/* a list close up to 9,999.99 (68px) and shares up to 9,999,999 (80px) keep their room */
+.sc-sale { grid-template-columns: var(--sc-day) minmax(104px, 2fr) minmax(68px, 1fr) minmax(80px, 1fr) minmax(var(--sc-fill), 1fr) minmax(152px, 2fr) minmax(56px, 1fr) minmax(56px, 1fr) minmax(104px, 1fr); }
+.sc-buy { grid-template-columns: var(--sc-day) minmax(112px, 2fr) minmax(88px, 1fr) minmax(128px, 2fr) minmax(var(--sc-fill), 1fr) minmax(56px, 1fr) minmax(56px, 1fr) minmax(56px, 1fr) minmax(40px, 1fr); }
+.sc-idea { grid-template-columns: minmax(128px, 2fr) var(--sc-day) minmax(64px, 1fr) minmax(64px, 1fr) minmax(64px, 1fr) minmax(56px, 1fr); }
+.record-problems { display: flex; flex-direction: column; margin-bottom: var(--space-2); }
+.record-line { color: var(--text-secondary); }
+@media (max-width: 1199px) {
+  .s-shares, .s-vsopen { display: none; }
+  .sc-sale { grid-template-columns: var(--sc-day) minmax(112px, 2fr) minmax(68px, 1fr) minmax(var(--sc-fill), 1fr) minmax(128px, 2fr) minmax(56px, 1fr) minmax(56px, 1fr) minmax(104px, 1fr); }
+  .sc-buy { grid-template-columns: var(--sc-day) minmax(112px, 2fr) minmax(88px, 1fr) minmax(128px, 2fr) minmax(var(--sc-fill), 1fr) minmax(56px, 1fr) minmax(56px, 1fr) minmax(40px, 1fr); }
+}
+@media (max-width: 1099px) {
+  .s-fill { display: none; }
+  .scorecard .s-trail { display: inline; }
+  .sc-sale { grid-template-columns: var(--sc-day) minmax(112px, 1fr) minmax(68px, 1fr) minmax(128px, 3fr) minmax(56px, 1fr) minmax(56px, 1fr) minmax(104px, 1fr); }
+  .sc-buy { grid-template-columns: var(--sc-day) minmax(112px, 1fr) minmax(88px, 1fr) minmax(128px, 3fr) minmax(56px, 1fr) minmax(56px, 1fr) minmax(40px, 1fr); }
+}
+@media (max-width: 959px) {
+  .s-close { display: none; }
+  .sc-sale { grid-template-columns: var(--sc-day) minmax(96px, 1fr) minmax(112px, 3fr) minmax(56px, 1fr) minmax(56px, 1fr) minmax(96px, 1fr); }
+}
+@media (max-width: 879px) {
+  .s-source { display: none; }
+  .scorecard .s-source-under { display: block; }
+  .sc-buy { grid-template-columns: var(--sc-day) minmax(96px, 1fr) minmax(112px, 3fr) minmax(56px, 1fr) minmax(56px, 1fr) minmax(40px, 1fr); }
+}
+
+/* The Settings page and first-time setup. Read-only rows of figures (the share options, the trend rule, the six
+   combinations, the fees, the last update): no column ever drops, every table fits at 800px; a row's marks (事後探索,
+   目前, 登記的主要組合) wrap between their words and are never cut. No red or green: a higher or lower figure is
+   not coloured. The setup form's inputs sit on the page, so they take the hover colour as their ground. */
+.settings .row, .setup .row {
+  display: grid;
+  align-items: center;
+  column-gap: var(--space-3);
+  padding: var(--space-3);
+  margin: 0 calc(-1 * var(--space-3));
+  border-radius: 12px;
+}
+.settings .row > div, .setup .row > div { min-width: 0; }
+.settings .row:not(.head):hover, .settings .row:focus-within, .setup .st-table .row:not(.head):hover { background: var(--hover); }
+.settings .head, .setup .head { padding-top: var(--space-1); padding-bottom: var(--space-1); font-size: 14px; line-height: 20px; color: var(--text-secondary); align-items: end; }
+.settings .head > div, .setup .head > div { word-break: keep-all; }
+.settings .num, .setup .num { text-align: right; white-space: nowrap; }
+.settings .head > .num, .setup .head > .num { white-space: normal; }
+.settings .secondary, .setup .secondary { color: var(--text-secondary); }
+.settings .small, .setup .small { font-size: 14px; line-height: 20px; }
+.settings h3, .setup h3 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-8) 0 var(--space-3); }
+.st-table .note { margin: 0 0 var(--space-1); }
+.st-table.narrow { max-width: 480px; }
+.st-marks { display: flex; flex-wrap: wrap; column-gap: var(--space-2); font-size: 14px; line-height: 20px; color: var(--text-secondary); word-break: keep-all; }
+.settings .row > .act { display: flex; justify-content: flex-end; align-items: center; }
+.settings .act .btn-quiet { padding: 0 var(--space-2); font-size: 14px; line-height: 24px; }
+.st-share { grid-template-columns: minmax(48px, 1fr) minmax(56px, 1fr) minmax(96px, 1.5fr) minmax(64px, 1fr) minmax(112px, 1.5fr) minmax(64px, 1fr) 80px; }
+.st-share.pick { grid-template-columns: minmax(80px, 1fr) minmax(56px, 1fr) minmax(96px, 1.5fr) minmax(64px, 1fr) minmax(112px, 1.5fr) minmax(64px, 1fr); }
+.st-trend { grid-template-columns: minmax(48px, 1fr) repeat(3, minmax(64px, 1fr)) minmax(64px, 1fr) 80px; }
+.st-trend.pick { grid-template-columns: minmax(80px, 1fr) repeat(3, minmax(64px, 1fr)) minmax(64px, 1fr); }
+.st-combo { grid-template-columns: minmax(48px, 1fr) minmax(40px, 1fr) repeat(4, minmax(64px, 1fr)) minmax(104px, 1.5fr); }
+.st-pair { grid-template-columns: minmax(144px, 1fr) minmax(0, 1fr); }
+/* 每天幾點更新 (Mac app only): a pair row whose action sits at the end of its value cell, so it lines up with the pairs above */
+.st-pair > :nth-child(2), .st-pair > .act { grid-area: 1 / 2; }
+.st-fee { grid-template-columns: minmax(144px, 1fr) minmax(96px, 1fr) 80px; }
+
+.setup .field input { background: var(--hover); }
+.setup-table .row { align-items: start; padding-top: var(--space-1); padding-bottom: var(--space-1); }
+.setup-holdings { grid-template-columns: repeat(3, minmax(88px, 1fr)) minmax(128px, 1fr) 24px; }
+.setup-others { grid-template-columns: minmax(112px, 1fr) minmax(112px, 1.5fr) repeat(2, minmax(88px, 1fr)) 24px; }
+.setup-table .row > .act { display: flex; justify-content: center; padding-top: var(--space-2); }
+.icon-button { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; border-radius: var(--radius-s); color: var(--text-secondary); }
+.icon-button:hover:not(:disabled) { color: var(--text); }
+.icon-button:disabled { opacity: 0.4; cursor: default; }
+.setup-add { margin-top: var(--space-2); }
+.setup-cash { max-width: 240px; }
+.setup .st-table + .field-error, .setup [role="radiogroup"] + .field-error { display: block; margin-top: var(--space-1); }
+.setup-lines { display: flex; flex-direction: column; }
+.setup-lines:not(:empty) { margin-top: var(--space-6); }
+.setup-status { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-3); margin-top: var(--space-6); color: var(--text-secondary); }
+.setup-submit { margin-top: var(--space-8); }
+.setup-nodata { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); margin-top: var(--space-12); }
+/* a range of two figures (−55.9% 到 −54.2%) wraps at its space when its column is narrow, never inside a figure
+   (到 and the second figure are joined by a no-break space; keep-all would let WebKit break after a figure's point) */
+.settings .num.range, .setup .num.range { white-space: normal; word-break: normal; }
+/* the Today page without a list: the line and 算出清單 */
+.make-list { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4); margin-top: var(--space-12); }
+.make-list p { color: var(--text-secondary); }
+/* the row now in force takes focus after a change (pages/settings.js): it shows the ring like any focused control */
+.settings .row[tabindex="-1"]:focus { outline: 2px solid var(--text); outline-offset: 2px; }
+
+/* Radios and check boxes are drawn here, not by the engine: WebKit (the Mac app) draws the system's own control,
+   grey whenever the window is not the active one, so a checked option could hardly be told from an empty one.
+   A 16px circle: empty is a secondary-text ring; a checked radio is a thick primary ring around a black centre; a
+   checked box is a full primary disc. Last in the file so it wins over the field and setup input rules. */
+.field-radio > input[type="radio"], .field-check > input[type="checkbox"] {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 2px solid var(--text-secondary);
+  border-radius: var(--radius-s);
+  background: transparent;
+  cursor: pointer;
+}
+.field-radio > input[type="radio"]:checked { border: 5px solid var(--text); background: var(--bg); }
+.field-check > input[type="checkbox"]:checked { border-color: var(--text); background: var(--text); }
+.field-radio > input:disabled, .field-check > input:disabled { opacity: 0.4; cursor: default; }
+/* a disabled option's label is not a pointer either */
+.field-radio:has(> input:disabled), .field-check:has(> input:disabled) { cursor: default; }
