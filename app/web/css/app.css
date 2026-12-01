@@ -2,9 +2,11 @@
    the content column taking the rest. The window never scrolls, nor does the header: the content column is a column
    whose header (#top) stays and whose page (#page) is the one element that scrolls, full width so its scrollbar sits
    at the window's right edge; an overscroll bounce moves only the page. What is inside the header and the page keeps
-   a readable measure (1000px, left-aligned). The widths of the media queries below are the window's: the content
+   a measure of 1264px at most, left-aligned: a full-screen window on a 1512px screen is filled, like any smaller
+   window (running text keeps 1000px). The widths of the media queries below are the window's: the content
    column is the window less 248px (the navigation and the page's side padding), and every table fits from the
-   smallest window (880px) up. Inside the Mac app (html.in-app, set by the app before the page runs)
+   smallest window (880px) up. From 1440px up (full screen) the page that has two kinds of content lays them side
+   by side: the Today page (what is to do | what it looks like). Inside the Mac app (html.in-app, set by the app before the page runs)
    the top 52px is the window's toolbar band: the traffic lights sit above the navigation, the header's title line is
    centred in the band, and the navigation is transparent so the window's sidebar material shows through it.
    Colours, spacing and radii come from tokens.css. */
@@ -99,7 +101,7 @@ html.in-app nav a:hover, html.in-app nav a[aria-current="page"] { background: co
 
 #top { flex: none; min-width: 0; padding: var(--space-12) var(--space-8) 0; }
 html.in-app #top { padding-top: 0; }
-#top > * { max-width: 1000px; }
+#top > * { max-width: 1264px; }
 
 #page {
   flex: 1 1 auto;
@@ -108,8 +110,9 @@ html.in-app #top { padding-top: 0; }
   overflow-y: auto;
   padding: 0 var(--space-8) var(--space-24);
 }
-/* what is in the page keeps the readable measure */
-#page > * { max-width: 1000px; }
+/* what is in the page keeps the measure; a page of running text a readable one */
+#page > * { max-width: 1264px; }
+#page > .help { max-width: 1000px; }
 
 /* The header: the title with its sub line beside it and the update button at the right; under it the notes and the
    problem lines, one 14px row each; under them the button that continues the record. Nothing boxed. */
@@ -227,6 +230,8 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
 /* a heading row: when it is too narrow, its buttons move to their own line under the heading (a label never wraps) */
 .today .bar, .ideas .bar, .candidates .bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-4); margin: var(--space-12) 0 var(--space-3); }
 .today .bar h2, .ideas .bar h2, .candidates .bar h2 { margin: 0; }
+/* a bar is as high as its button whether or not it has one, so a heading keeps its place when the button goes */
+.today .bar { min-height: 40px; }
 .today .bar-buttons, .candidates .bar-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); }
 
 /* A row's own actions have a column of their own at the right of the row grid (.list and .cand), so they never
@@ -271,6 +276,40 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
 .today .pending-action { padding-top: var(--space-2); padding-bottom: var(--space-2); }
 .pending-action .btn-neutral { padding: var(--space-1) var(--space-4); }
 .alloc { grid-template-columns: 152px minmax(0, 1fr) minmax(0, 1fr) minmax(0, 2fr); }
+/* The Today page's two groups (pages/today.js): what is to do (.today-main) and what it looks like (.today-side).
+   In a window they are one column in reading order: the list, what to confirm, the allocation after it, the free
+   places, the market, the account (the groups themselves are not boxes; `order` places their sections). In a wide
+   window the second group is a 368px column at the right, and the candidates' columns sit as close as in a window
+   of that column's width. */
+.today { display: flex; flex-direction: column; }
+.today-main, .today-side { display: contents; }
+.today section { min-width: 0; }
+.t-list { order: 1; }
+.t-actions { order: 2; }
+.t-after { order: 3; }
+.t-slots { order: 4; }
+.t-market { order: 5; }
+.t-account { order: 6; }
+@media (min-width: 1440px) {
+  .today { display: grid; grid-template-columns: minmax(0, 1fr) 368px; column-gap: var(--space-12); align-items: start; }
+  .today-main, .today-side { display: block; min-width: 0; }
+  .today .cand { column-gap: var(--space-3); }
+  .today-side .chart { min-height: 160px; }
+  /* the first headings of the two columns on one line: the list's sits in the middle of its 40px bar */
+  .today-side > section:first-child > h2 { margin-top: calc(var(--space-12) + var(--space-2)); }
+}
+/* The allocation as two bars (now, after the list), each of the four parts as wide as its share; the table under
+   them carries the same colours as swatches. Greys only: the parts are told apart by lightness. */
+.shares { display: flex; flex-direction: column; gap: var(--space-2); max-width: 640px; margin-bottom: var(--space-4); }
+.share-row { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; column-gap: var(--space-3); }
+.share-when { font-size: 14px; line-height: 20px; color: var(--text-secondary); white-space: nowrap; }
+.share-bar { display: block; width: 100%; height: 12px; }
+.seg-stocks { fill: var(--text); background: var(--text); }
+.seg-core { fill: var(--text-secondary); background: var(--text-secondary); }
+.seg-cash { fill: color-mix(in srgb, var(--text) 28%, transparent); background: color-mix(in srgb, var(--text) 28%, transparent); }
+.seg-other { fill: color-mix(in srgb, var(--text) 12%, transparent); background: color-mix(in srgb, var(--text) 12%, transparent); }
+.alloc-label { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.alloc-label .swatch { flex: none; width: 8px; height: 8px; }
 .slot { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 /* A candidate row (pages/candidate-rows.js, on the Today and the Candidates pages): the stock, its kind (with 未測,
    so the kind cell never drops: ruling R23), close, revenue rank, distance to the 60-day line, level, state word and
@@ -435,6 +474,10 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
 .caveats .note { margin-top: 0; word-break: normal; }
 
 .chart { min-height: 240px; margin-top: var(--space-4); }
+/* A stock's fact blocks side by side, as many in a row as the width holds (four in a full-screen window, three in
+   a window, two in a narrow one), each at least 264px wide. */
+.fact-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(264px, 1fr)); column-gap: var(--space-12); align-items: start; }
+.fact { min-width: 0; }
 /* a candidate's own figures, under its chart */
 .candidates.detail .chart + .market { margin-top: var(--space-4); }
 /* drawn 1:1 at the container's width (ui/chart.js redraws when it changes); max-width only covers the moment

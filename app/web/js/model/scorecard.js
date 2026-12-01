@@ -17,17 +17,20 @@
 //     years: {flows, sales, buys, ideas}: whether any day shown in that table carries its year (the page sizes the
 //       table's day and fill columns from it, the same for every row),
 //     ideas: {bought: [Idea], notBought: [Idea]}  Idea: {code, name, named, day, source, stock, core, ended},
+//     (every sale, purchase and idea also carries href: its stock's detail view, model/links.js, or null)
 //     record: {problems: [line as received], counts, lines: [text]},
 //   }
 //   cut(rows, all) -> {rows, toggle}: the newest TOP rows of a table unless `all` (model/cut.js).
 // Every day carries its year unless it is the year of ctx.today (ruling R25). A period of no length (its start day
 // is the scorecard's own day) shows the engine's returns and no 贏 / 沒贏 / 之後更高 word (ruling R26): only the two
 // dates are compared, never the figures.
+import { linker } from "./links.js";
 import { T } from "../text.js";
 import { DASH, money, price, shares, signed, md, hasYear } from "../format.js";
 import { TOP, cutRows } from "./cut.js";
 
-export const endpoints = ["/api/scorecard", "/api/view", "/api/anchor"];
+// /api/day: its ranking tells which stocks have a detail view to open (model/links.js)
+export const endpoints = ["/api/scorecard", "/api/view", "/api/anchor", "/api/day"];
 
 export { TOP };
 
@@ -114,6 +117,13 @@ function accountOf(sc, view, today) {
     },
     flows: list(a.flows).filter(obj).map((f) => flowOf(f, today)),
   };
+}
+
+// The account as the Today page shows it: the scorecard's own account (the same figures and chart), or null when
+// there is no scorecard yet.
+export function account(data, ctx) {
+  const sc = obj(data && data["/api/scorecard"]);
+  return sc ? accountOf(sc, obj(data["/api/view"]), ctx ? ctx.today : undefined) : null;
 }
 
 // ---- the sources
@@ -273,10 +283,13 @@ export function build(data, ctx) {
   const items = list(sc.items).filter(obj);
   const ideas = list(sc.ideas).filter(obj);
   const account = accountOf(sc, view, today);
-  const sales = newestFirst(items.filter((i) => i.type === "sell").map((i) => saleOf(i, late, sc, today)), (r) => r.listedOn);
-  const buys = newestFirst(items.filter((i) => i.type === "buy").map((i) => buyOf(i, late, sc, today)), (r) => r.planDate);
-  const bought = ideas.filter((i) => i.bought === true).map((i) => ideaOf(i, today));
-  const notBought = ideas.filter((i) => i.bought !== true).map((i) => ideaOf(i, today));
+  // href: the stock's detail view, when it has one (model/links.js); else null
+  const href = linker(data);
+  const linked = (r) => ({ ...r, href: href(r.code) });
+  const sales = newestFirst(items.filter((i) => i.type === "sell").map((i) => linked(saleOf(i, late, sc, today))), (r) => r.listedOn);
+  const buys = newestFirst(items.filter((i) => i.type === "buy").map((i) => linked(buyOf(i, late, sc, today))), (r) => r.planDate);
+  const bought = ideas.filter((i) => i.bought === true).map((i) => linked(ideaOf(i, today)));
+  const notBought = ideas.filter((i) => i.bought !== true).map((i) => linked(ideaOf(i, today)));
   return {
     none: "",
     account,

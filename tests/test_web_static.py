@@ -111,10 +111,12 @@ NUMBER = r"-?\d*\.?\d+"
 
 def spacing_problems(value: str, known: dict) -> list:
     """The parts of a spacing value that are not: 0, auto, a percentage, an fr, a px multiple of 4, or a
-    var(--space-*) that tokens.css defines. calc() is read flat; every length inside it must pass the same test."""
+    var(--space-*) that tokens.css defines. calc(), max() and min() are read flat; every length inside them must
+    pass the same test."""
     v = value.replace("!important", "")
     v = re.sub(r"var\((--space-[a-z0-9-]+)\)", lambda m: " 0 " if m.group(1) in known else " ?var ", v)
-    v = re.sub(r"[()]", " ", v)
+    v = re.sub(r"\b(max|min)\(", " ", v)
+    v = re.sub(r"[(),]", " ", v)
     calc = "calc" in v
     bad = []
     for tok in v.split():
@@ -146,13 +148,15 @@ KNOWN = {"--space-1": "4px", "--space-4": "16px", "--radius-s": "8px"}
 
 
 @pytest.mark.parametrize("value", ["0.5rem", "10em", "3vw", "5px", "1ch", "calc(100% - 5px)", "10", "var(--nope)",
-                                   "min(8px, 2vw)", "0 10px", "-6px"])
+                                   "min(8px, 2vw)", "0 10px", "-6px", "max(6px, 50%)",
+                                   "max(var(--nope), 50%)"])
 def test_spacing_rule_rejects(value):
     assert spacing_problems(value, KNOWN), value
 
 
 @pytest.mark.parametrize("value", ["0", "0 auto", "-12px", "16px 4px", "50%", "1fr", "var(--space-4)",
-                                   "calc(100% - 8px)", "calc(-1 * var(--space-4))", "0 -12px !important"])
+                                   "calc(100% - 8px)", "calc(-1 * var(--space-4))", "0 -12px !important",
+                                   "0 max(var(--space-4), calc((100% - 1000px) / 2))", "min(8px, 50%)"])
 def test_spacing_rule_accepts(value):
     assert spacing_problems(value, KNOWN) == [], value
 
@@ -333,12 +337,59 @@ def test_only_the_page_scrolls():
     assert rule(css, "#page").get("overflow-y") == "auto" and rule(css, "#page").get("min-height") == "0"
     # the readable measure is on what is inside, so the page's scrollbar sits at the window's edge
     assert "max-width" not in rule(css, "#page")
-    assert rule(css, "#page > *").get("max-width") == "1000px" and rule(css, "#top > *").get("max-width") == "1000px"
+    assert rule(css, "#page > *").get("max-width") == "1264px" and rule(css, "#top > *").get("max-width") == "1264px"
+    # running text keeps a readable measure
+    assert rule(css, "#page > .help").get("max-width") == "1000px"
     # the page behind a dialog does not scroll: the lock is on the element that scrolls
     assert rule(css, "body.modal-open #page").get("overflow-y") == "hidden"
     # nothing scrolls the window itself any more, and navigation scrolls the page back to its top
     assert not [f for f in files(".js") if re.search(r"window\.scrollTo|scrollingElement", code(f))]
     assert "el.page.scrollTop = 0" in code(WEB / "js" / "app.js")
+
+
+def test_today_is_one_column_in_a_window_and_two_columns_in_a_wide_one():
+    css = code(WEB / "css" / "app.css")
+    js = code(WEB / "js" / "pages" / "today.js")
+    # the two groups are not boxes in a window: their sections are placed in reading order
+    wide = re.search(r"@media \(min-width: 1440px\) \{(.*?)\n\}", css, re.S).group(1)
+    base = css.replace(wide, "")
+    assert rule(base, ".today").get("display") == "flex" and rule(base, ".today").get("flex-direction") == "column"
+    assert rule(base, ".today-main").get("display") == "contents" and rule(base, ".today-side").get("display") == "contents"
+    names = ("list", "actions", "after", "slots", "market", "account")
+    assert [rule(base, f".t-{n}").get("order") for n in names] == ["1", "2", "3", "4", "5", "6"]
+    for n in names:
+        assert f'section("{n}", ' in js, n
+    # in a wide window: what is to do, and a 368px column of what it looks like
+    assert rule(wide, ".today").get("display") == "grid"
+    assert rule(wide, ".today").get("grid-template-columns") == "minmax(0, 1fr) 368px"
+    assert rule(wide, ".today-main").get("display") == "block" and rule(wide, ".today-side").get("display") == "block"
+    assert js.index('class: "today-main"') < js.index('section("list"') < js.index('section("slots"') \
+        < js.index('class: "today-side"') < js.index('section("after"') < js.index('section("account"')
+    # 1440px is wider than every table rule's window, so no table rule and the two columns ever meet
+    widths = [int(w) for w in re.findall(r"@media \(max-width: (\d+)px\)", css)]
+    assert widths and max(widths) < 1440
+
+
+def test_share_bars_are_greys_told_apart_by_lightness():
+    css = code(WEB / "css" / "app.css")
+    fills = [rule(css, f".seg-{k}").get("fill") for k in ("stocks", "core", "cash", "other")]
+    assert fills[0] == "var(--text)" and fills[1] == "var(--text-secondary)"
+    assert all(f and f.startswith("color-mix(in srgb, var(--text) ") for f in fills[2:]) and len(set(fills)) == 4
+    for k in ("stocks", "core", "cash", "other"):
+        assert rule(css, f".seg-{k}").get("background") == rule(css, f".seg-{k}").get("fill"), k
+    assert not re.search(r"seg-[a-z]+[^{]*\{[^}]*var\(--(buy|sell)\)", css)
+
+
+def test_a_stock_name_is_a_link_on_every_page_that_lists_stocks():
+    pages = WEB / "js" / "pages"
+    for name in ("today.js", "ideas.js", "scorecard.js"):
+        text = code(pages / name)
+        assert "stockMaybeLink(" in text and not re.search(r"(?<![A-Za-z])stock\((row|a)\b", text), name
+    assert "stockLink(s, hrefOf(s.code)" in code(pages / "holdings.js")
+    assert "linker(vm.data)" in code(pages / "today.js") and "linker(vm.data)" in code(pages / "ideas.js")
+    # a detail view's way back leads to the page it was opened from
+    for name in ("holdings.js", "candidates.js"):
+        assert "page.app.from" in code(pages / name), name
 
 
 def test_inside_the_app_the_toolbar_band_is_52px():

@@ -206,6 +206,42 @@ def ranking_series(code: str, date: str, provisional: bool = False) -> "dict | N
     return series_mod.one(P, code, date)
 
 
+MARKET_SESSIONS = 250     # `market_series`'s window, the same as a stock's chart
+
+
+def market_series(home) -> "dict | None":
+    """The market's chart: the total-return index (`config.TR_INDEX`) over the last `MARKET_SESSIONS` sessions up
+    to the current list's date, and its 200-session mean (the line `signals.shock.table`'s `above200` compares it
+    with; None while fewer than 200 sessions precede a day): {"date", "dates", "price", "line"}. Read from the listed
+    database only, the way the daily state reads the index (`panel.load_index` as of the list's date). None without
+    a list, when the database is missing or cannot be read, or when it has no index session by that date."""
+    cur = _current(home)
+    if cur is None:
+        return None
+    date = cur[0]["date"]
+    path = Path(config.TWSE_DB)
+    if not path.exists():
+        return None
+    from twsig import panel                           # pandas: only when the chart is asked for
+    try:
+        index = panel.load_index(path, asof=date)
+    except (sqlite3.Error, OSError):
+        return None
+    if config.TR_INDEX not in index.columns:
+        return None
+    s = index[config.TR_INDEX].astype(float).dropna()
+    s = s[s.index <= date]
+    if s.empty:
+        return None
+    line = s.rolling(200).mean()
+    lo = max(0, len(s) - MARKET_SESSIONS)
+
+    def floats(a):
+        return [None if x != x else float(x) for x in a]
+    return {"date": date, "dates": [str(d) for d in s.index[lo:]], "price": floats(s.values[lo:]),
+            "line": floats(line.values[lo:])}
+
+
 def anchor(home, anchor_path, expect=None) -> dict:
     """What `twsig anchor check` prints: {"problems", "last"}. The problems are `daily.home.record_problems`
     (the log against the anchor file, restart-aware); `expect` ({"count", "last_hash"}, kept elsewhere) adds the

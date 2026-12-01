@@ -29,6 +29,14 @@ export function routeCode(hash) {
   }
 }
 
+// The page a detail view was opened from, when that is another page's list ("#/today" -> "#/holdings/1101": "today"),
+// so the detail's way back leads there; null for any other step (the detail's own list is then the way back).
+export function originOf(oldHash, newHash) {
+  if (routeCode(newHash) === null || routeCode(oldHash) !== null) return null;
+  const from = route(oldHash);
+  return from !== route(newHash) ? from : null;
+}
+
 // The page model's endpoints, then the header's, each path once.
 export function pageEndpoints(pageModule, headerModule) {
   const page = pageModule && Array.isArray(pageModule.endpoints) ? pageModule.endpoints : [];

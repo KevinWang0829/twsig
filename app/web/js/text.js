@@ -78,6 +78,9 @@ export const T = {
     picked: "已勾選",
     canPick: "可勾選",
     marketHead: { index: "加權報酬指數", dd20: "離 20 日高點", line: "200 日線", lastAlert: "上次急跌", trend: "趨勢規則" },
+    // the charts of the Today page: what a screen reader is told each one is
+    marketChartLabel: "加權報酬指數與 200 日線的走勢",
+    shareBarLabel: (when, parts) => `${when}的資金配置：${parts}`,
     above: "之上",
     below: "之下",
     trendOff: "關",

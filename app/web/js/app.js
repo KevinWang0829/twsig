@@ -41,7 +41,7 @@ import { isOpen as dialogOpen } from "./ui/dialog.js";
 import { closeMenu, isMenuOpen, onMenuClosed } from "./ui/menu.js";
 import { focusBack } from "./ui/row-actions.js";
 import {
-  ROUTES, route, routeCode, pageEndpoints, coalesce, background, watchStep, mainOf, windowStep, closedStep, refocusOf, sameLink, todayOf,
+  ROUTES, route, routeCode, originOf, pageEndpoints, coalesce, background, watchStep, mainOf, windowStep, closedStep, refocusOf, sameLink, todayOf,
   blankOf, dragOf, menuStep,
 } from "./route.js";
 import * as todayModel from "./model/today.js";
@@ -85,6 +85,7 @@ const state = {
   writing: 0,         // POSTs sent and not answered yet
   away: false,        // the window was left (blurred or hidden) since it last came back
   pending: false,     // a return came while a dialog or a menu was open and nothing has re-read since
+  from: null,         // the page a detail view was opened from, when it is another page (route.js originOf)
 };
 const el = {};
 
@@ -481,6 +482,10 @@ const app = {
   get today() {
     return state.ctx ? state.ctx.today : null;
   },
+  // the page a detail view was opened from, when it is another page (null: its own list)
+  get from() {
+    return state.from || null;
+  },
 };
 
 function start() {
@@ -491,7 +496,10 @@ function start() {
   el.nav.setAttribute("aria-label", T.navLabel);
   buildNav();
   buildHeader();
-  window.addEventListener("hashchange", () => {
+  window.addEventListener("hashchange", (event) => {
+    // a detail view opened from another page's list leads back to that page (route.js originOf)
+    const hashOf = (url) => { const at = typeof url === "string" ? url.indexOf("#") : -1; return at === -1 ? "" : url.slice(at); };
+    state.from = originOf(hashOf(event.oldURL), location.hash);
     if (state.stopped) return;
     el.page.scrollTop = 0; // the page is what scrolls
     reload();

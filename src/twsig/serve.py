@@ -95,6 +95,10 @@ def _get_series(s, q, b):
     return 200, desk.series(s.home, q["code"][0])
 
 
+def _get_market(s, q, b):
+    return 200, desk.market_series(s.home)
+
+
 def _get_book(s, q, b):
     return 200, desk.book(s.home, q["asof"][0] if "asof" in q else None)
 
@@ -181,6 +185,7 @@ _HANDLERS = {
     ("GET", "/api/view"): _get_view,
     ("GET", "/api/day"): _get_day,
     ("GET", "/api/series"): _get_series,
+    ("GET", "/api/market"): _get_market,
     ("GET", "/api/book"): _get_book,
     ("GET", "/api/events"): _get_events,
     ("GET", "/api/actions"): _get_actions,

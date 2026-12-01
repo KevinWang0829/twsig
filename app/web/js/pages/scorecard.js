@@ -6,7 +6,7 @@
 import { T } from "../text.js";
 import { h } from "../ui/dom.js";
 import { problemLine } from "../ui/dialog.js";
-import { stock } from "../ui/stock.js";
+import { stockMaybeLink } from "../ui/stock.js";
 import { draw as drawChart } from "../ui/chart.js";
 import { longList } from "../ui/long-list.js";
 import { money } from "../format.js";
@@ -15,6 +15,12 @@ import { cut } from "../model/scorecard.js";
 const S = T.scorecard;
 // The page's chart redrawing (stopped before every draw) and which tables show all their rows (kept across re-reads).
 const page = { stopChart: null, all: { sales: false, buys: false } };
+
+// A stock's name: a link to its detail view when it has one (the row's href: held, sold, a candidate or in the
+// ranking).
+function stock(r, where) {
+  return stockMaybeLink(r, r.href, `detail:${where}:${r.code}`);
+}
 
 function cell(text, cls) {
   return h("div", cls ? { class: cls } : null, text);
@@ -128,7 +134,7 @@ function resultCell(r) {
 function saleRow(r) {
   return h("div", { class: "row sc-sale" },
     cell(r.day, "secondary"),
-    stock(r),
+    stock(r, "sale"),
     cell(r.close, "num s-close"),
     cell(r.shares, "num s-shares"),
     h("div", { class: "num s-fill" }, r.fills.map((f) => h("div", null, parts(f)))),
@@ -140,7 +146,7 @@ function saleRow(r) {
 
 // A purchase's stock, with its source under the name once the source column has dropped (an idea's stays visible).
 function buyStock(r) {
-  return h("div", { class: "buy-stock" }, stock(r), h("div", { class: "secondary small s-source-under" }, r.source));
+  return h("div", { class: "buy-stock" }, stock(r, "buy"), h("div", { class: "secondary small s-source-under" }, r.source));
 }
 
 function buyRow(r) {
@@ -198,7 +204,7 @@ function itemsSection(vm) {
 
 function ideaRow(r) {
   return h("div", { class: "row sc-idea" },
-    stock(r), cell(r.day, "num"), cell(r.source, "source"), cell(r.stock, "num"), cell(r.core, "num"), cell(r.ended, "secondary"));
+    stock(r, "idea"), cell(r.day, "num"), cell(r.source, "source"), cell(r.stock, "num"), cell(r.core, "num"), cell(r.ended, "secondary"));
 }
 
 function ideaGroup(title, rows, years) {

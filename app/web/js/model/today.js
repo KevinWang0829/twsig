@@ -5,12 +5,18 @@
 //   build(data, ctx) -> null (no list) | {
 //     rows: [{id, item, verb, side, name, named, code, shares, amount, reason, state, canSkip, canManage}],
 //     empty, nothing, note,
-//     allocation: [{label, now, after, extra}],
+//     allocation: [{key, label, now, after, extra, nowShare, afterShare}] (the shares as numbers, for the two bars:
+//       the engine's own fractions, 0 when not given),
+//     account: {shown, value, benchmark, hasChart, chart}: the scorecard's account against 0050 (model/scorecard.js
+//       account: the same figures and chart); shown false when there is no scorecard yet, hasChart false while it
+//       has one day only,
 //     slots: model/candidates.js slotsOf (the free places and the candidates, the same rows the Candidates page shows),
 //     market: {index, dd20, line, lastAlert, trend}, alerts: [{text, lead}] (lead: the notice itself, not a figure),
 //     actions: [{code, name, named, kind, date, label, action}],
 //     data,
 //   }
+//   marketChart(series, today) -> {points: [{date, price, line}], marks: [], axis: {first, last}}: GET /api/market
+//     (the index and its 200-session mean) in the form ui/chart.js draws; no points when it was not read.
 // `item`, `candidate` and `action` are the engine's own rows as received (for the buttons of Task 6); `item` is
 // null on a done or skipped row, which the view no longer lists. `data` is what the vm was built from, as read (the
 // dialogs of Task 6 build their events from it). `name` is the code when the stock has no name, and
@@ -20,8 +26,9 @@ import { T } from "../text.js";
 import { DASH, money, shares, fixed2, pct, signed, md } from "../format.js";
 import { slotsOf } from "./candidates.js";
 import { nameOf } from "./names.js";
+import { account as accountOf } from "./scorecard.js";
 
-export const endpoints = ["/api/view", "/api/day", "/api/actions", "/api/book", "/api/events"];
+export const endpoints = ["/api/view", "/api/day", "/api/actions", "/api/book", "/api/events", "/api/scorecard"];
 
 const W = T.today;
 
@@ -154,12 +161,36 @@ function allocationOf(view, plan) {
     cash: "",
     other: others.length ? W.othersUntouched(others.join(W.listJoiner)) : "",
   };
+  const share = (x) => (isNumber(x) && x > 0 ? x : 0);
   return ["stocks", "core", "cash", "other"].map((key) => ({
+    key,
     label: W.allocation[key],
     now: pct(now[key]),
     after: pct(after[key]),
     extra: extra[key],
+    nowShare: share(now[key]),
+    afterShare: share(after[key]),
   }));
+}
+
+const NO_CHART = { points: [], marks: [], axis: { first: "", last: "" } };
+
+function accountFor(data, ctx) {
+  const a = accountOf(data, ctx);
+  if (!a) return { shown: false, value: "", benchmark: "", hasChart: false, chart: NO_CHART };
+  return { shown: true, value: a.value, benchmark: a.benchmark, hasChart: a.chart !== null, chart: a.chart || NO_CHART };
+}
+
+export function marketChart(series, today) {
+  const sr = obj(series);
+  const dates = list(sr && sr.dates);
+  const at = (key, i) => {
+    const v = list(sr && sr[key])[i];
+    return isNumber(v) ? v : null;
+  };
+  const points = dates.map((d, i) => ({ date: String(d), price: at("price", i), line: at("line", i) }));
+  const axis = points.length ? { first: md(points[0].date, today), last: md(points[points.length - 1].date, today) } : { first: "", last: "" };
+  return { points, marks: [], axis };
 }
 
 function marketOf(view, market, plan, today) {
@@ -235,6 +266,7 @@ export function build(data, ctx) {
     nothing: T.nothingToday,
     note: noteOf(view),
     allocation: allocationOf(view, plan),
+    account: accountFor(data, ctx),
     slots: slotsOf(view, day && day.ranking),
     market: marketOf(view, market, plan, today),
     alerts: alertsOf(market, today),

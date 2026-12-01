@@ -68,7 +68,7 @@ SCENARIOS = ("setup", "first", "week", "behind", "trouble", "quiet", "changed", 
 WEB_DIR = config.ROOT / "app" / "web"
 FIXTURES = config.ROOT / "app" / "tests" / "fixtures"
 GETS = ("/api/setup", "/api/status", "/api/view", "/api/day", "/api/book", "/api/events", "/api/actions",
-        "/api/scorecard", "/api/rules", "/api/anchor", "/api/run")
+        "/api/scorecard", "/api/rules", "/api/anchor", "/api/run", "/api/market")
 SHIFTED = ("1104", "環泥")           # a listed stock on 1101's path 55 sessions later: it breaks its line on D[260]
 SHIFT = 55
 THIN = ("2403", "友尚")               # a listed stock below its line every session, traded too thinly for the universe

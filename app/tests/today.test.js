@@ -2,8 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
 import * as today from "../web/js/model/today.js";
+import * as scorecard from "../web/js/model/scorecard.js";
 
-const { build, endpoints } = today;
+const { build, endpoints, marketChart } = today;
 const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}.json`, import.meta.url), "utf8"));
 const ctxOf = (f) => ({ today: f.today });
 const vmOf = (name) => {
@@ -14,7 +15,8 @@ const SCENARIOS = readdirSync(new URL("./fixtures/", import.meta.url))
   .filter((n) => n.endsWith(".json")).map((n) => n.replace(/\.json$/, "")).sort();
 
 // The engine's own rows are carried for Task 6 as they came; everything else the model made is checked.
-const RAW = new Set(["item", "candidate", "action", "data"]);
+// (the account's chart is the scorecard's series as read: a day without a value is null there)
+const RAW = new Set(["item", "candidate", "action", "data", "chart"]);
 
 // Every string the model made; none may read NaN, null or undefined, and no value is null, undefined or NaN.
 function scan(value, where = "vm") {
@@ -34,9 +36,11 @@ function scan(value, where = "vm") {
 // A copy of a fixture whose parts may be changed in the test (the fixture file itself is never touched).
 const copy = (name) => structuredClone(fixture(name));
 const texts = (vm) => vm.alerts.map((a) => a.text);
+// an allocation row's words (its key and its shares for the bars are tested apart)
+const words = (r) => ({ label: r.label, now: r.now, after: r.after, extra: r.extra });
 
-test("the page reads the view, the day, the corporate actions, the book and the events", () => {
-  assert.deepEqual(endpoints, ["/api/view", "/api/day", "/api/actions", "/api/book", "/api/events"]);
+test("the page reads the view, the day, the corporate actions, the book, the events and the scorecard", () => {
+  assert.deepEqual(endpoints, ["/api/view", "/api/day", "/api/actions", "/api/book", "/api/events", "/api/scorecard"]);
 });
 
 test("first: six sells in code order then the core buy, with the cost line", () => {
@@ -188,7 +192,7 @@ test("a name of \"\" or null shows the code", () => {
 
 test("first: the allocation now and after, the cap, and the other assets left alone", () => {
   const vm = vmOf("first");
-  assert.deepEqual(vm.allocation, [
+  assert.deepEqual(vm.allocation.map(words), [
     { label: "個股", now: "10%", after: "0%", extra: "上限 20%" },
     { label: "0050", now: "0%", after: "97%", extra: "" },
     { label: "現金", now: "87%", after: "0%", extra: "" },
@@ -196,9 +200,56 @@ test("first: the allocation now and after, the cap, and the other assets left al
   ]);
 });
 
+test("the allocation's bars: the engine's own fractions, by key; a share not given or not positive is 0", () => {
+  const f = copy("first");
+  const alloc = f["/api/view"].allocation;
+  const vm = build(f, ctxOf(f));
+  assert.deepEqual(vm.allocation.map((r) => r.key), ["stocks", "core", "cash", "other"]);
+  for (const r of vm.allocation) {
+    assert.equal(r.nowShare, alloc.now[r.key] > 0 ? alloc.now[r.key] : 0);
+    assert.equal(r.afterShare, alloc.after[r.key] > 0 ? alloc.after[r.key] : 0);
+  }
+  alloc.now.cash = null;
+  alloc.after.core = -0.1;
+  delete alloc.now.other;
+  const odd = build(f, ctxOf(f)).allocation;
+  assert.deepEqual([odd[2].nowShare, odd[1].afterShare, odd[3].nowShare], [0, 0, 0]);
+});
+
+test("the account is the scorecard's own: its two amounts and its chart; none without a scorecard, no chart on one day", () => {
+  const f = copy("week");
+  const sc = scorecard.build(f, ctxOf(f)).account;
+  const a = build(f, ctxOf(f)).account;
+  assert.equal(a.shown, true);
+  assert.deepEqual([a.value, a.benchmark], [sc.value, sc.benchmark]);
+  assert.equal(a.hasChart, true);
+  assert.deepEqual(a.chart, sc.chart);
+  for (const key of ["dates", "value", "benchmark"]) f["/api/scorecard"].account[key] = f["/api/scorecard"].account[key].slice(0, 1);
+  const one = build(f, ctxOf(f)).account;
+  assert.equal(one.shown, true);
+  assert.equal(one.hasChart, false);
+  assert.deepEqual(one.chart.points, []);
+  f["/api/scorecard"] = null;
+  assert.deepEqual(build(f, ctxOf(f)).account, { shown: false, value: "", benchmark: "", hasChart: false, chart: { points: [], marks: [], axis: { first: "", last: "" } } });
+});
+
+test("the market's chart: the index and its line as read, days in the pages' form; nothing read is no points", () => {
+  const f = fixture("week");
+  const m = f["/api/market"];
+  const c = marketChart(m, f.today);
+  assert.equal(c.points.length, m.dates.length);
+  assert.deepEqual(c.points[c.points.length - 1], { date: m.dates[m.dates.length - 1], price: m.price[m.price.length - 1], line: m.line[m.line.length - 1] });
+  assert.deepEqual(c.marks, []);
+  assert.ok(c.axis.first !== "" && c.axis.last !== "" && !/^\d{4}-/.test(c.axis.last));
+  assert.deepEqual(marketChart({ dates: ["2008-01-02"], price: ["x"], line: [null] }, "2008-01-02").points, [{ date: "2008-01-02", price: null, line: null }]);
+  for (const none of [null, undefined, "x", {}, { dates: "x" }]) {
+    assert.deepEqual(marketChart(none, f.today), { points: [], marks: [], axis: { first: "", last: "" } });
+  }
+});
+
 test("week: with no other asset the other row is still there, at 0% and with nothing beside it", () => {
   const other = vmOf("week").allocation[3];
-  assert.deepEqual(other, { label: "其他", now: "0%", after: "0%", extra: "" });
+  assert.deepEqual(words(other), { label: "其他", now: "0%", after: "0%", extra: "" });
 });
 
 test("other assets are named by their name, else their key", () => {

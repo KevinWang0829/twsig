@@ -15,6 +15,11 @@ export function stockLink(s, href, key) {
   return h("a", { class: "stock stock-link", href, "data-key": key }, parts(s));
 }
 
+// A link when the stock has a detail view to open (href), else the plain stock.
+export function stockMaybeLink(s, href, key) {
+  return typeof href === "string" && href !== "" ? stockLink(s, href, key) : stock(s);
+}
+
 // The same as one line of text (a label, a dialog title).
 export function stockLabel(s) {
   return s.named ? `${s.name} ${s.code}` : s.name;

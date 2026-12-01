@@ -282,3 +282,57 @@ def test_on_demand_series_equals_the_full_listed_panel(tmp_path, monkeypatch):
             y = np.array([np.nan if v is None else v for v in want[k]])
             np.testing.assert_allclose(x, y, rtol=1e-9, equal_nan=True)
     assert not (tmp_path / "no-otc.db").exists()
+
+
+# ---- the market's chart (GET /api/market)
+
+def test_the_market_chart_is_the_index_and_its_200_session_mean(tw, tmp_path, monkeypatch, no_otc):
+    from twsig.signals import shock
+    monkeypatch.setattr(config, "TWSE_DB", tw)
+    at = 470
+    out = desk.market_series(_home(tmp_path, D[at]))
+    index = panel.load_index(tw, asof=D[at])[config.TR_INDEX].astype(float)
+    assert out["date"] == D[at] and out["dates"] == [str(d) for d in index.index[-250:]]
+    assert out["dates"][-1] == D[at] and len(out["dates"]) == desk.MARKET_SESSIONS
+    np.testing.assert_allclose(out["price"], index.values[-250:], rtol=1e-12)
+    np.testing.assert_allclose(out["line"], index.rolling(200).mean().values[-250:], rtol=1e-12)
+    # the line is the one the daily state's "above the 200-session line" compares the index with
+    above = shock.table(index).above200.values[-250:]
+    assert [p > l for p, l in zip(out["price"], out["line"])] == [bool(a) for a in above]
+
+
+def test_the_market_chart_has_no_line_before_200_sessions(tw, tmp_path, monkeypatch, no_otc):
+    monkeypatch.setattr(config, "TWSE_DB", tw)
+    out = desk.market_series(_home(tmp_path, D[210]))
+    assert len(out["dates"]) == 211 and out["dates"][0] == D[0]
+    assert out["line"][:199] == [None] * 199 and out["line"][199] is not None
+    assert json.loads(json.dumps(out)) == out
+
+
+def test_the_market_chart_is_none_without_a_list_a_database_or_an_index(tw, tmp_path, monkeypatch, no_otc):
+    monkeypatch.setattr(config, "TWSE_DB", tw)
+    assert desk.market_series(tmp_path / "empty") is None
+    home = _home(tmp_path, D[-1])
+    monkeypatch.setattr(config, "TR_INDEX", "no such index")
+    assert desk.market_series(home) is None
+    monkeypatch.undo()
+    monkeypatch.setattr(config, "TWSE_DB", tmp_path / "none.db")
+    assert desk.market_series(home) is None
+
+
+def test_the_endpoint_answers_the_market_chart(tw, tmp_path, monkeypatch, no_otc):
+    import threading
+    from test_serve import NOW, TOKEN, Client
+    from twsig import serve
+    monkeypatch.setattr(config, "TWSE_DB", tw)
+    home = _home(tmp_path, D[-1])
+    server = serve.make_server(home, tmp_path / "anchor.jsonl", TOKEN, spawn=lambda u: None, now=lambda: NOW)
+    t = threading.Thread(target=server.serve_forever, kwargs={"poll_interval": 0.05}, daemon=True)
+    t.start()
+    try:
+        cli = Client(server)
+        r = cli.request("GET", f"/?key={TOKEN}", cookie=None)
+        cli.cookie = r.header("Set-Cookie").split(";")[0]
+        assert cli.get("/api/market") == desk.market_series(home)
+    finally:
+        server.shutdown()

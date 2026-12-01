@@ -456,8 +456,8 @@ def test_every_json_answer_carries_its_length_and_no_store(cli):
 def test_routes_are_the_table_the_server_dispatches_on():
     serve = serve_mod()
     assert set(serve.ROUTES) == {
-        ("GET", p) for p in ("/api/status", "/api/view", "/api/day", "/api/series", "/api/book", "/api/events",
-                             "/api/actions", "/api/scorecard", "/api/rules", "/api/anchor", "/api/setup",
+        ("GET", p) for p in ("/api/status", "/api/view", "/api/day", "/api/series", "/api/market", "/api/book",
+                             "/api/events", "/api/actions", "/api/scorecard", "/api/rules", "/api/anchor", "/api/setup",
                              "/api/run")} | {
         ("POST", p) for p in ("/api/event", "/api/draw", "/api/setup", "/api/run", "/api/log/restart")}
     assert len(serve.ROUTES) == len(set(serve.ROUTES))

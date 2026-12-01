@@ -9,19 +9,23 @@
 //   later session that has a price, is dropped. ticks: the top, the middle and the bottom of the scale (one when the scale is flat).
 //   A single point sits in the middle. An empty series (or one without any value) gives empty paths.
 //
+//   shareBar(parts: [{key, share}], label) -> an SVG bar of the parts side by side, each as wide as its share of
+//     their sum (a part without a positive share is left out; nothing positive: an empty bar), its class `seg-<key>`.
 //   draw(root, chartVm, label, options = {}): chartVm = {points, marks, axis: {first, last}}; the price line in the primary text colour,
 //   the 60-day line in the secondary colour, buy marks red and sell marks green, three values on the y axis and the
 //   first and last days under the x axis (chartVm.axis, written by the page's model in the pages' form, ruling R25;
 //   axisLabels(chartVm) gives them; 14px, secondary text). options.format writes a y-axis value (prices by
 //   default; the Scorecard page passes money) and options.left is the room left of the plot for those values. No fill, no gradient, no animation. Nothing to draw: a dash.
 //   The drawing is made at the root's width, one unit to one pixel, and made again whenever that width changes, so
-//   the labels stay 14px and the height 240px at any width. -> stop(): no more redrawing (the page calls it before it
+//   the labels stay 14px at any width; it is 240px high, 160px in a narrow place (under 480px: a side column). -> stop(): no more redrawing (the page calls it before it
 //   draws again); it also stops by itself once the root has left the page.
 import { T } from "../text.js";
 import { price as priceText } from "../format.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const HEIGHT = 240;       // the whole drawing; a multiple of 4
+const SMALL_HEIGHT = 160; // the same in a place narrower than SMALL_UNDER
+const SMALL_UNDER = 480;
 const TOP = 12;           // room above the plot (a mark at the top is not cut)
 const BOTTOM = 32;        // room under the plot for the dates
 const LEFT = 72;          // room left of the plot for the values
@@ -119,6 +123,31 @@ export function draw(root, chartVm, label, options = {}) {
   return () => observer.disconnect();
 }
 
+// The drawing's height at a width.
+export function heightAt(width) {
+  return width < SMALL_UNDER ? SMALL_HEIGHT : HEIGHT;
+}
+
+// The widths of the parts of a share bar out of `total` units: [{key, x, width}], in order, parts without a positive
+// share left out.
+export function shareParts(parts, total = 100) {
+  const shown = (Array.isArray(parts) ? parts : []).filter((p) => p && finite(p.share) && p.share > 0);
+  const sum = shown.reduce((a, p) => a + p.share, 0);
+  let x = 0;
+  return shown.map((p) => {
+    const width = (p.share / sum) * total;
+    const part = { key: p.key, x: Number(num(x)), width: Number(num(width)) };
+    x += width;
+    return part;
+  });
+}
+
+export function shareBar(parts, label) {
+  const bar = svg("svg", { viewBox: "0 0 100 12", preserveAspectRatio: "none", class: "share-bar", role: "img", "aria-label": label || "" });
+  for (const p of shareParts(parts)) bar.append(svg("rect", { x: p.x, y: 0, width: p.width, height: 12, class: `seg-${p.key}` }));
+  return bar;
+}
+
 function widthOf(root) {
   return Math.max(240, Math.round(root.clientWidth || 640));
 }
@@ -127,6 +156,7 @@ function widthOf(root) {
 function drawAt(root, chartVm, label, { format, left }) {
   root.replaceChildren();
   const width = widthOf(root);
+  const HEIGHT = heightAt(width);
   const plotW = width - left - RIGHT;
   const plotH = HEIGHT - TOP - BOTTOM;
   const p = paths(chartVm && chartVm.points, plotW, plotH, chartVm && chartVm.marks);

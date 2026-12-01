@@ -13,7 +13,7 @@ import { stockLink, stockLabel } from "../ui/stock.js";
 import { rowActions, focusBack as focusOn } from "../ui/row-actions.js";
 import { longList } from "../ui/long-list.js";
 import { draw as drawChart } from "../ui/chart.js";
-import { factBlock, figures } from "../ui/facts.js";
+import { factGrid, figures } from "../ui/facts.js";
 import { get } from "../api.js";
 import * as CR from "./candidate-rows.js";
 import { openIdeaDialog } from "./ideas-dialogs.js";
@@ -143,7 +143,10 @@ function rankingSection(vm) {
 // ---- the detail view of a candidate or a ranking stock
 
 function back() {
-  return h("a", { class: "back", href: "#/candidates", "data-key": "back" }, h("span", { class: "back-icon" }, icon("chevron-right")), C.back);
+  // opened from another page's list (Today, the Scorecard…): the way back leads there
+  const from = page.app && page.app.from;
+  return h("a", { class: "back", href: from ? `#/${from}` : "#/candidates", "data-key": "back" },
+    h("span", { class: "back-icon" }, icon("chevron-right")), from ? T.nav[from] : C.back);
 }
 
 // 加到點子 on the detail view: the row's dialog; afterwards focus goes back to the button, or to the title when the
@@ -166,7 +169,7 @@ function detailView(vm) {
     }, C.addIdea))
     : null;
   const chart = h("div", { class: "chart" });
-  page.root.append(h("div", { class: "candidates detail" }, back(), title, idea, chart, figures(d.summary), d.facts.map(factBlock)));
+  page.root.append(h("div", { class: "candidates detail" }, back(), title, idea, chart, figures(d.summary), factGrid(d.facts)));
   if (document.activeElement === document.body || !document.activeElement) title.focus();
   page.lastDetail = d.code;
   loadChart(d, chart, vm.data);

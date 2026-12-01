@@ -6,10 +6,10 @@ import { T } from "../text.js";
 import { h } from "../ui/dom.js";
 import { icon } from "../ui/icon.js";
 import { guard, problemLine } from "../ui/dialog.js";
-import { stock, stockLabel } from "../ui/stock.js";
+import { stockLink, stockLabel } from "../ui/stock.js";
 import { rowActions, focusBack as focusOn } from "../ui/row-actions.js";
 import { draw as drawChart } from "../ui/chart.js";
-import { factBlock } from "../ui/facts.js";
+import { factGrid } from "../ui/facts.js";
 import { get } from "../api.js";
 import { manageDialog } from "./today-dialogs.js";
 import { formDialog } from "./holdings-dialogs.js";
@@ -52,7 +52,7 @@ function sectionLines(name, lines) {
 // the cell is too narrow for them they move to a second line, and only the name gives up room (ellipsis, title).
 function stockCell(s, marks) {
   const shown = marks.filter(Boolean);
-  return h("div", { class: "stock-cell" }, stock(s), shown.map((m) => h("span", { class: "mark" }, m)));
+  return h("div", { class: "stock-cell" }, stockLink(s, hrefOf(s.code), `name:${s.code}`), shown.map((m) => h("span", { class: "mark" }, m)));
 }
 
 // ---- writes
@@ -194,7 +194,10 @@ function tools(vm) {
 // ---- the detail view
 
 function back() {
-  return h("a", { class: "back", href: "#/holdings", "data-key": "back" }, h("span", { class: "back-icon" }, icon("chevron-right")), H.back);
+  // opened from another page's list (Today, the Scorecard…): the way back leads there
+  const from = page.app && page.app.from;
+  return h("a", { class: "back", href: from ? `#/${from}` : "#/holdings", "data-key": "back" },
+    h("span", { class: "back-icon" }, icon("chevron-right")), from ? T.nav[from] : H.back);
 }
 
 function lotRow(l, d) {
@@ -247,7 +250,7 @@ function detailView(vm) {
           [H.head.onPrice, "num c-onprice"], [H.head.breach, "num"], [H.head.atEntry, "num c-atentry"], [""]]),
         d.lots.map((l) => lotRow(l, d))]
       : null,
-    facts.map(factBlock),
+    factGrid(facts),
     d.lines.length
       ? [heading(H.section.lines, "h3"),
         head("lines", [[H.head.date], [H.head.kind], [H.head.shares, "num"], [H.head.price, "num"], [""], [""]]),

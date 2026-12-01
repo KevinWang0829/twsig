@@ -4,15 +4,21 @@
 import { T } from "../text.js";
 import { h } from "../ui/dom.js";
 import { guard, problemLine } from "../ui/dialog.js";
-import { stock } from "../ui/stock.js";
+import { stockMaybeLink } from "../ui/stock.js";
 import { rowActions, focusBack as focusOn } from "../ui/row-actions.js";
 import { openIdeaDialog, buyDialog, endDialog } from "./ideas-dialogs.js";
 import * as M from "../model/ideas.js";
+import { linker } from "../model/links.js";
 import * as A from "../model/actions.js";
 import { outcome } from "../model/reconcile.js";
 
 const I = T.ideas;
-const page = { root: null, app: null, vm: null };
+const page = { root: null, app: null, vm: null, href: () => null };
+
+// A stock's name: a link to its detail view when it has one (held, sold, a candidate or in the ranking).
+function stock(r, where) {
+  return stockMaybeLink(r, page.href(r.code), `detail:${where}:${r.id || r.code}`);
+}
 
 function cell(text, cls) {
   return h("div", cls ? { class: cls } : null, text);
@@ -74,7 +80,7 @@ function openRow(r) {
   if (r.canUnpick) actions.push({ label: I.act.unpick, key: `unpick:${r.id}`, run: (key) => unpick(r, key) });
   actions.push({ label: I.act.end, key: `end:${r.id}`, run: (key) => end(r, key) });
   return h("div", { class: "row ideas-grid", "data-id": r.id },
-    stock(r),
+    stock(r, "open"),
     words(r),
     cell(r.date, "num"),
     h("div", { class: "source", title: r.source }, r.source),
@@ -87,7 +93,7 @@ function openRow(r) {
 
 function endedRow(r) {
   return h("div", { class: "row ideas-grid" },
-    stock(r),
+    stock(r, "ended"),
     cell(r.bought, "marks"),
     cell(r.date, "num"),
     h("div", { class: "source", title: r.source }, r.source),
@@ -99,6 +105,7 @@ export function render(root, vm, app) {
   page.root = root;
   page.app = app;
   page.vm = vm;
+  page.href = linker(vm.data);
   root.append(h("div", { class: vm.years ? "ideas years" : "ideas" },
     h("div", { class: "bar" }, h("h2", null, T.nav.ideas),
       h("button", { type: "button", class: "btn", "data-key": "register", onclick: () => register("register") }, I.register)),

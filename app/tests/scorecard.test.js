@@ -51,8 +51,8 @@ function strings(value, out = []) {
 const saleRow = (r) => [r.code, r.name, r.day, r.close, r.shares, r.fills, r.result, r.stock, r.core, r.higher, r.late];
 const buyRow = (r) => [r.code, r.name, r.day, r.source, r.result, r.fill, r.vsOpen, r.stock, r.core, r.beat, r.late];
 
-test("the page reads the scorecard, the view (provisional or not) and the anchor", () => {
-  assert.deepEqual(endpoints, ["/api/scorecard", "/api/view", "/api/anchor"]);
+test("the page reads the scorecard, the view (provisional or not), the anchor, and the day for its stock links", () => {
+  assert.deepEqual(endpoints, ["/api/scorecard", "/api/view", "/api/anchor", "/api/day"]);
 });
 
 test("week: the account against 0050, with the flows listed", () => {
