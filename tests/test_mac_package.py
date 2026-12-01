@@ -1,6 +1,7 @@
 """The standalone app made by app/mac/package.sh: packaged into a temporary folder only when the payload cache already
 holds the downloads (the normal suite never needs the network), then started only in dry mode with temporary paths.
 No test here loads a page, posts /api/run, downloads market data or opens data/*.db."""
+import hashlib
 import json
 import os
 import re
@@ -277,3 +278,58 @@ def test_anchor_check_and_serve_with_the_bundled_python(packaged, dry):
         proc.stderr.close()
     assert list(home.iterdir()) == []
     assert not (root / "data").exists()
+
+
+def test_update_installs_the_release_zip_into_a_temporary_bundle(packaged, dry):
+    """The app's own update with the real release file, read through a feed file: downloaded, checked, unpacked and
+    put in the place of a temporary bundle (never the running one, never reopened); what lands there is the packaged
+    app with its signature whole."""
+    app, zipped = packaged
+    tmp, env = dry
+    version = _info_version()
+    target = tmp / "apps" / NAME
+    (target / "Contents").mkdir(parents=True)
+    (target / "old.txt").write_text("old", encoding="utf-8")
+    digest = hashlib.sha256()
+    with open(zipped, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            digest.update(chunk)
+    feed = tmp / "latest.json"
+    feed.write_text(json.dumps({"tag_name": f"v{version}", "draft": False, "prerelease": False, "assets": [{
+        "name": zipped.name, "browser_download_url": zipped.as_uri(), "size": zipped.stat().st_size,
+        "digest": "sha256:" + digest.hexdigest()}]}), encoding="utf-8")
+    # the running app stands in as an older version; outside dry mode these variables do nothing
+    env.update(TWSIG_DESK_UPDATE_FEED=str(feed), TWSIG_DESK_UPDATE_BUNDLE=str(target),
+               TWSIG_DESK_UPDATE_VERSION="0.0.1")
+    before = _listing(app)
+
+    r = subprocess.run([_desk(app), "--update-check"], capture_output=True, text=True, env=env, cwd=str(tmp),
+                       timeout=120)
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout) == {"version": "0.0.1", "standalone": True, "canUpdate": True, "latest": version,
+                                    "state": "idle", "problems": []}
+    r = subprocess.run([_desk(app), "--update-check", "--install"], capture_output=True, text=True, env=env,
+                       cwd=str(tmp), timeout=600)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == [json.dumps({"installed": version}, separators=(",", ":"))]
+
+    assert [p.name for p in (tmp / "apps").iterdir()] == [NAME]
+    assert not (target / "old.txt").exists()
+
+    def names(folder):
+        return sorted((str(p.relative_to(folder)), p.lstat().st_size)
+                      for p in folder.rglob("*") if not p.is_dir() or p.is_symlink())
+
+    assert names(target) == names(app)
+    r = subprocess.run(["codesign", "--verify", "--deep", "--strict", str(target)], capture_output=True, text=True,
+                       timeout=300)
+    assert r.returncode == 0, r.stderr
+    # the running bundle was not touched, nothing was unpacked or installed, and the same version is not newer
+    assert _listing(app) == before
+    assert list((tmp / "support").iterdir()) == [] and list((tmp / "home").iterdir()) == []
+    assert list((tmp / "agents").iterdir()) == []
+    del env["TWSIG_DESK_UPDATE_VERSION"]
+    r = subprocess.run([_desk(app), "--update-check"], capture_output=True, text=True, env=env, cwd=str(tmp),
+                       timeout=120)
+    assert r.returncode == 0, r.stderr
+    assert json.loads(r.stdout)["latest"] is None

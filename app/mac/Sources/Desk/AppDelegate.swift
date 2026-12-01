@@ -56,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     private var running = false
     private var pageSeen = false
     private var synced = false
+    private var updateChecked = false
     private var observers: [NSObjectProtocol] = []
     private let work = DispatchQueue(label: "local.twsig.desk.work")
     private let serverQueue = DispatchQueue(label: "local.twsig.desk.server")
@@ -82,7 +83,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         let workspace = NSWorkspace.shared.notificationCenter
         observers.append(workspace.addObserver(forName: NSWorkspace.didWakeNotification, object: nil,
                                                queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.runNow() }
+            MainActor.assumeIsolated {
+                self?.runNow()
+                // an app left open for days still learns of a newer version (at most one check a day)
+                self?.web.bridge.checkUpdateIfDue()
+            }
         })
         observers.append(DistributedNotificationCenter.default().addObserver(
             forName: DistributedSignal.name, object: nil, queue: .main) { [weak self] _ in
@@ -280,6 +285,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
             synced = true
             web.bridge.sync()
         }
+        if web.bridge.updates == nil {
+            let updates = Bridge.updateService(config: config, prefs: prefs, dry: setup.dry)
+            updates.onChange = { [weak self] in
+                DispatchQueue.main.async { MainActor.assumeIsolated { self?.web.signalUpdate() } }
+            }
+            web.bridge.updates = updates
+            web.bridge.autoChecks = true
+            web.bridge.onInstalled = { [weak self] in MainActor.assumeIsolated { self?.reopen() } }
+        }
+        // the app's own update: one check per app start, unless the last one is less than a day old (in dry mode
+        // only with a feed file)
+        if !updateChecked {
+            updateChecked = true
+            web.bridge.checkUpdateIfDue()
+        }
         startServer(config, prefs)
     }
 
@@ -410,6 +430,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 if case .stop(let lines)? = ShellFlow.afterRun(report) { self.stopPage(lines, config, prefs) }
             }
         }
+    }
+
+    /// After an update put the new bundle where this one was: the new one is opened, then this one quits. Never in
+    /// dry mode.
+    private func reopen() {
+        guard !setup.dry else { return }
+        setup.probe.note("updated")
+        _ = try? SystemProcessRunner().run(URL(fileURLWithPath: "/usr/bin/open"), ["-n", Bundle.main.bundlePath],
+                                           cwd: nil, timeout: 30)
+        NSApp.terminate(nil)
     }
 
     @objc func reloadPage(_ sender: Any?) {

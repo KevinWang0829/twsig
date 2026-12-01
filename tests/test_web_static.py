@@ -796,6 +796,7 @@ EXPLAIN = [
     ("scorecard", "sourcesNote"), ("scorecard", "buysNote"),
     ("settings", "shakenOut"), ("settings", "trendLevel"), ("settings", "trendTrade"), ("settings", "trendTradeEnd"),
     ("settings", "rebuyLevel"), ("settings", "rebuyChosen"), ("settings", "rebuyFigures"), ("settings", "differences"),
+    ("help", "appUpdate"),
 ]
 HELP_FILES = ("js/model/help.js", "js/pages/help.js")
 

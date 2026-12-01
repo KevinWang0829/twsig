@@ -512,6 +512,8 @@ function start() {
   window.addEventListener("blur", () => windowEvent("leave"));
   // the Mac app finished a run (ruling S9)
   window.addEventListener("twsig:ran", () => windowEvent("ran"));
+  // the Mac app's own update changed: the Settings page's 版本 and 新版 rows are read again (nothing on another page)
+  window.addEventListener("twsig:update", () => settingsView.updateChanged());
   // the Mac app's menu items
   window.addEventListener("twsig:menu", menuCommand);
   document.addEventListener("contextmenu", (event) => {

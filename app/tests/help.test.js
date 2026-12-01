@@ -26,7 +26,7 @@ test("the sections in order, each with its title", () => {
     ["exit", H.fact.exit], ["rebuy", H.fact.rebuy], ["revenue", H.fact.revenue], ["notices", H.fact.notices],
     ["crowd", H.fact.crowd], ["market", P.market], ["trend", S.section.trend], ["core", H.section.core],
     ["after", P.after], ["ideas", T.nav.ideas], ["scorecard", T.nav.scorecard], ["levels", P.levels],
-    ["differences", P.differences],
+    ["differences", P.differences], ["appUpdate", P.appUpdate],
   ]);
   // only the levels carry label and value rows
   for (const s of vm.sections) assert.equal(s.rows.length > 0, s.key === "levels", s.key);
@@ -225,6 +225,18 @@ test("no rules: the fixed words, dashes for the levels, the differences", () => 
   assert.deepEqual(lines.after, [S.shakenOut("49.8%", "55.3%")]);
   assert.ok(vm.sections.find((s) => s.key === "levels").rows.every(([, v]) => v === "—"));
   assert.equal(lines.differences.length, 8);
+});
+
+test("how the app updates itself: one paragraph, last, the same with or without the rules", () => {
+  const f = copy("week");
+  f["/api/rules"] = null;
+  for (const vm of [vmOf(fixture("week")), vmOf(f)]) {
+    const last = vm.sections[vm.sections.length - 1];
+    assert.deepEqual([last.key, last.title, last.lines, last.rows], ["appUpdate", P.appUpdate, [T.help.appUpdate], []]);
+  }
+  // the words the Settings rows use
+  for (const word of [T.settings.section.update, T.appUpdate.latest, T.appUpdate.install]) assert.ok(T.help.appUpdate.includes(`「${word}」`), word);
+  assert.ok(T.help.appUpdate.length < 200);
 });
 
 test("every scenario: no empty, NaN or undefined text, and never a verdict on the whole method", () => {

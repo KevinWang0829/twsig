@@ -107,6 +107,26 @@ case "--snapshot":
         }
     }
 
+case "--update-check":
+    // A development tool like --snapshot: never outside dry mode, so it never replaces a real app. The feed is the
+    // file TWSIG_DESK_UPDATE_FEED names; the real one only with TWSIG_DESK_UPDATE_REAL=1. --install replaces the
+    // bundle TWSIG_DESK_UPDATE_BUNDLE names and never reopens anything.
+    let install: Bool
+    switch Array(arguments.dropFirst()) {
+    case []: install = false
+    case ["--install"]: install = true
+    default: failUsage("usage: Desk --update-check [--install]")
+    }
+    guard dry else { failUsage("--update-check needs TWSIG_DESK_DRY=1") }
+    requireDryPaths()
+    guard let config = resolveConfig() else { failUsage("--update-check needs TWSIG_DESK_ROOT") }
+    let updates = Bridge.updateService(config: config, prefs: makePrefs(config), dry: true, tool: true)
+    guard updates.plan.feed != nil else {
+        failUsage("--update-check needs TWSIG_DESK_UPDATE_FEED (or TWSIG_DESK_UPDATE_REAL=1)")
+    }
+    print(UpdateReply.jsonLine(install ? updates.install().object : updates.check().object))
+    exit(0)
+
 case nil:
     requireDryPaths()
     let config = translocated ? nil : resolveConfig()
@@ -133,6 +153,6 @@ case nil:
     }
 
 default:
-    failUsage("usage: Desk [--version | --run [--force] | --snapshot URL OUTDIR [--width N] [--height N] "
-              + "[--eval NAME=FILE]… ROUTE…]")
+    failUsage("usage: Desk [--version | --run [--force] | --update-check [--install] | "
+              + "--snapshot URL OUTDIR [--width N] [--height N] [--eval NAME=FILE]… ROUTE…]")
 }

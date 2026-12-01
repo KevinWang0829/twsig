@@ -107,6 +107,12 @@ final class Snapshot {
     func start() {
         DispatchQueue.main.asyncAfter(deadline: .now() + 120) { Snapshot.fail("snapshot: timeout") }
         web.bridge.service = Bridge.dryService()
+        // the rows of what the preferences file holds; the snapshot tool never checks on its own
+        let updates = Bridge.dryUpdates()
+        updates?.onChange = { [weak self] in
+            DispatchQueue.main.async { MainActor.assumeIsolated { self?.web.signalUpdate() } }
+        }
+        web.bridge.updates = updates
         do {
             try FileManager.default.createDirectory(at: options.outDir, withIntermediateDirectories: true)
         } catch {

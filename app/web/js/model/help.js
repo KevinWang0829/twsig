@@ -1,5 +1,5 @@
 // The Help page (說明): every caveat the working pages leave out, gathered by topic, with the figures it carries; then
-// each rule's level and the differences from the back-test. Pure: no DOM, no clock. Every figure is the engine's
+// each rule's level and the differences from the back-test, and how the downloadable app updates itself. Pure: no DOM, no clock. Every figure is the engine's
 // (GET /api/rules; the share of sales the stock went higher after, from the list as the Today page read it; the day's
 // side of the 200-day line on a shock day), only formatted. A clause whose figures are missing is left out (or the
 // sentence keeps its words without them), as it was where the line stood before; a topic with no line left is not
@@ -7,7 +7,7 @@
 //
 //   build(data, ctx) -> {sections: [{key, title, lines: [text], rows: [[label, value]]}]}
 //   in this order: exit, rebuy, revenue, notices, crowd, market, trend, core, after, ideas, scorecard, levels,
-//   differences (rows only in levels: each rule's name and its level).
+//   differences, appUpdate (rows only in levels: each rule's name and its level).
 import { T } from "../text.js";
 import { DASH, money, pct, signed } from "../format.js";
 
@@ -202,6 +202,7 @@ export function build(data) {
     ["scorecard", T.nav.scorecard, [T.scorecard.sourcesNote, T.scorecard.buysNote]],
     ["levels", P.levels, [], levelRows(rules)],
     ["differences", P.differences, S.differences],
+    ["appUpdate", P.appUpdate, [T.help.appUpdate]],
   ].map(([key, title, lines, rows = []]) => ({ key, title, lines, rows }));
   return { sections: sections.filter((s) => s.lines.length || s.rows.length) };
 }

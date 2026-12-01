@@ -1,7 +1,9 @@
 """The Swift unit tests of the Mac shell (app/mac), run as one test so a plain `pytest` covers them too."""
 import datetime
+import hashlib
 import json
 import os
+import plistlib
 import re
 import shutil
 import signal
@@ -136,9 +138,10 @@ def test_desk_version(desk, tmp_path, fake_root):
 @pytest.mark.parametrize("missing", ["TWSIG_DESK_HOME", "TWSIG_DESK_ANCHOR", "TWSIG_DESK_PREFS_FILE",
                                      "TWSIG_DESK_AGENTS_DIR"])
 @pytest.mark.parametrize("mode", [["--run"], [], ["-psn_0_12345"], ["file.txt"],
-                                  ["--snapshot", "http://127.0.0.1:9/", "SNAP", "today"]])
+                                  ["--snapshot", "http://127.0.0.1:9/", "SNAP", "today"],
+                                  ["--update-check"], ["--update-check", "--install"]])
 def test_desk_dry_needs_every_temporary_path(desk, tmp_path, fake_root, missing, mode):
-    """The app (also when Finder passes an argument that is not an option), --run and --snapshot."""
+    """The app (also when Finder passes an argument that is not an option), --run, --snapshot and --update-check."""
     env = _dry_env(tmp_path, fake_root)
     del env[missing]
     fake_home = tmp_path / "user"
@@ -158,7 +161,8 @@ def test_desk_dry_needs_every_temporary_path(desk, tmp_path, fake_root, missing,
     assert not (tmp_path / "snap").exists()
 
 
-@pytest.mark.parametrize("args", [["--bogus"], ["--run", "--bogus"], ["--version", "x"]])
+@pytest.mark.parametrize("args", [["--bogus"], ["--run", "--bogus"], ["--version", "x"], ["--update-check", "x"],
+                                  ["--update-check", "--install", "--install"], ["--install"]])
 def test_desk_unknown_option_is_usage(desk, tmp_path, fake_root, args):
     env = _dry_env(tmp_path, fake_root)
     fake_home = tmp_path / "user"
@@ -289,3 +293,203 @@ def test_desk_snapshot_refuses_outside_dry_mode(desk, tmp_path):
     assert len(lines) == 1 and "TWSIG_DESK_DRY" in lines[0], lines
     assert not out.exists()
     assert list(fake_home.iterdir()) == []
+
+
+# --- The app's own update (`Desk --update-check`), only in dry mode, from a feed file, into a temporary bundle ---
+
+def _bundle(folder, version, mark, identifier="local.twsig.desk"):
+    """A stand-in bundle: an Info.plist, an executable Desk, a payload folder and a file that tells it apart."""
+    app = folder / "Desk Test.app"
+    (app / "Contents" / "MacOS").mkdir(parents=True)
+    (app / "Contents" / "Resources" / "payload" / "root").mkdir(parents=True)
+    with open(app / "Contents" / "Info.plist", "wb") as f:
+        plistlib.dump({"CFBundleIdentifier": identifier, "CFBundleShortVersionString": version}, f)
+    desk = app / "Contents" / "MacOS" / "Desk"
+    desk.write_text("#!/bin/sh\n", encoding="utf-8")
+    desk.chmod(0o755)
+    (app / "mark.txt").write_text(mark, encoding="utf-8")
+    return app
+
+
+def _release(tmp_path, version, digest=None, **inside):
+    """The release file of a stand-in bundle, zipped as package.sh zips the real one, and the feed file naming it."""
+    staging = tmp_path / "staging"
+    _bundle(staging, version, "new", **inside)
+    zipped = tmp_path / f"twsig-desk-{version}-arm64.zip"
+    subprocess.run(["ditto", "-c", "-k", "--norsrc", "--noextattr", "--noacl", "--keepParent",
+                    str(staging / "Desk Test.app"), str(zipped)], check=True, timeout=60)
+    data = zipped.read_bytes()
+    feed = tmp_path / "latest.json"
+    feed.write_text(json.dumps({"tag_name": f"v{version}", "draft": False, "prerelease": False, "assets": [{
+        "name": zipped.name, "browser_download_url": zipped.as_uri(), "size": len(data),
+        "digest": "sha256:" + (digest or hashlib.sha256(data).hexdigest())}]}), encoding="utf-8")
+    return feed
+
+
+def _update_env(tmp_path, fake_root, feed, bundle=None):
+    env = _dry_env(tmp_path, fake_root)
+    fake_home = tmp_path / "user"
+    fake_home.mkdir()
+    env.update(HOME=str(fake_home), CFFIXED_USER_HOME=str(fake_home), TWSIG_DESK_UPDATE_FEED=str(feed))
+    if bundle is not None:
+        env["TWSIG_DESK_UPDATE_BUNDLE"] = str(bundle)
+    return env, fake_home
+
+
+def test_desk_update_check_refuses_outside_dry_mode(desk, tmp_path):
+    env = {k: v for k, v in os.environ.items() if not k.startswith("TWSIG_DESK_")}
+    fake_home = tmp_path / "user"
+    fake_home.mkdir()
+    env["HOME"] = env["CFFIXED_USER_HOME"] = str(fake_home)
+    env["TWSIG_DESK_UPDATE_FEED"] = str(tmp_path / "latest.json")
+    for args in (["--update-check"], ["--update-check", "--install"]):
+        r = subprocess.run([str(desk), *args], capture_output=True, text=True, env=env, cwd=str(tmp_path), timeout=30)
+        assert r.returncode == 2
+        assert r.stdout == ""
+        lines = r.stderr.strip().splitlines()
+        assert len(lines) == 1 and "TWSIG_DESK_DRY" in lines[0], lines
+    assert list(fake_home.iterdir()) == []
+
+
+def test_desk_update_check_needs_a_feed_file(desk, tmp_path, fake_root):
+    """Dry mode never reads the real feed by itself: without a feed file the tool ends before it asks anything."""
+    env = _dry_env(tmp_path, fake_root)
+    started = time.monotonic()
+    r = _run(desk, env, "--update-check")
+    assert r.returncode == 2
+    assert time.monotonic() - started < 10
+    assert r.stdout == ""
+    assert "TWSIG_DESK_UPDATE_FEED" in r.stderr
+    assert not (tmp_path / "prefs.json").exists()
+
+
+def test_desk_update_check_reads_the_feed_file_and_remembers_the_answer(desk, tmp_path, fake_root):
+    feed = _release(tmp_path, "99.0.0")
+    env, fake_home = _update_env(tmp_path, fake_root, feed)
+    r = _run(desk, env, "--update-check")
+    assert r.returncode == 0, r.stderr
+    lines = r.stdout.splitlines()
+    assert len(lines) == 1
+    assert json.loads(lines[0]) == {"version": _version(), "standalone": False, "canUpdate": False,
+                                    "latest": "99.0.0", "state": "idle", "problems": []}
+    assert "update.check" in json.loads((tmp_path / "prefs.json").read_text(encoding="utf-8"))
+    # without a bundle to replace, an install is not available and nothing is fetched
+    r = _run(desk, env, "--update-check", "--install")
+    assert r.returncode == 0, r.stderr
+    said = json.loads(r.stdout)
+    assert said["state"] == "idle" and said["latest"] == "99.0.0" and len(said["problems"]) == 1
+    assert said["problems"][0].startswith("install: ")
+    # a feed that is not newer, and one that cannot be read
+    feed.write_text(json.dumps({"tag_name": "v0.0.1", "assets": [{
+        "name": "twsig-desk-0.0.1-arm64.zip", "browser_download_url": (tmp_path / "x.zip").as_uri(), "size": 5}]}),
+        encoding="utf-8")
+    said = json.loads(_run(desk, env, "--update-check").stdout)
+    assert said["latest"] is None and said["problems"] == []
+    feed.write_text("not json", encoding="utf-8")
+    said = json.loads(_run(desk, env, "--update-check").stdout)
+    assert said["latest"] is None and said["state"] == "idle"
+    assert len(said["problems"]) == 1 and said["problems"][0].startswith("check: ")
+    assert list(fake_home.iterdir()) == []
+    assert list((tmp_path / "agents").iterdir()) == []
+
+
+def test_desk_update_install_replaces_the_temporary_bundle_and_never_reopens(desk, tmp_path, fake_root):
+    apps = tmp_path / "apps"
+    target = _bundle(apps, "0.0.1", "old")
+    (apps / "other.txt").write_text("keep", encoding="utf-8")
+    feed = _release(tmp_path, "99.0.0")
+    env, fake_home = _update_env(tmp_path, fake_root, feed, target)
+    r = _run(desk, env, "--update-check", "--install")
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.splitlines() == ['{"installed":"99.0.0"}']
+    assert (target / "mark.txt").read_text(encoding="utf-8") == "new"
+    with open(target / "Contents" / "Info.plist", "rb") as f:
+        assert plistlib.load(f)["CFBundleShortVersionString"] == "99.0.0"
+    assert os.access(target / "Contents" / "MacOS" / "Desk", os.X_OK)
+    assert sorted(p.name for p in apps.iterdir()) == ["Desk Test.app", "other.txt"]
+    assert (apps / "other.txt").read_text(encoding="utf-8") == "keep"
+    assert list(fake_home.iterdir()) == []
+    assert list((tmp_path / "agents").iterdir()) == []
+
+
+@pytest.mark.parametrize("case", ["digest", "identifier", "locked"])
+def test_desk_update_install_that_stops_leaves_the_bundle_as_it_was(desk, tmp_path, fake_root, case):
+    apps = tmp_path / "apps"
+    target = _bundle(apps, "0.0.1", "old")
+    feed = _release(tmp_path, "99.0.0", digest="0" * 64 if case == "digest" else None,
+                    **({"identifier": "com.example.other"} if case == "identifier" else {}))
+    env, _ = _update_env(tmp_path, fake_root, feed, target)
+    holder = None
+    if case == "locked":
+        # another process holds the run lock, as a scheduled run does
+        lock = tmp_path / "run.lock"
+        holder = subprocess.Popen(["/usr/bin/python3", "-I", "-c",
+                                   "import fcntl, sys, time; f = open(sys.argv[1], 'a+'); "
+                                   "fcntl.flock(f, fcntl.LOCK_EX); print('held', flush=True); time.sleep(120)",
+                                   str(lock)], stdout=subprocess.PIPE, text=True)
+        assert holder.stdout.readline().strip() == "held"
+    try:
+        r = _run(desk, env, "--update-check", "--install")
+    finally:
+        if holder is not None:
+            holder.kill()
+            holder.wait()
+            holder.stdout.close()
+    assert r.returncode == 0, r.stderr
+    said = json.loads(r.stdout)
+    assert said["state"] == "failed" and said["latest"] == "99.0.0" and said["canUpdate"] is True
+    assert said["problems"] and all(p.startswith("install: ") for p in said["problems"])
+    assert (target / "mark.txt").read_text(encoding="utf-8") == "old"
+    assert [p.name for p in apps.iterdir()] == ["Desk Test.app"]
+
+
+@pytest.mark.parametrize("with_feed", [True, False])
+def test_desk_app_checks_at_launch_only_with_a_feed_file(desk, tmp_path, with_feed):
+    """The window app in dry mode: with a feed file its start-up check reads it and remembers the answer; without one
+    nothing is checked or stored (dry mode never reaches for the real feed)."""
+    root = tmp_path / "demo"
+    subprocess.run(["/bin/sh", str(DEMO_ROOT), str(root), "week"], check=True, timeout=30)
+    probe = tmp_path / "probe.txt"
+    env = _dry_env(tmp_path, root)
+    env.update(TWSIG_DESK_HIDDEN="1", TWSIG_DESK_NO_RUN="1", TWSIG_DESK_PROBE=str(probe))
+    if with_feed:
+        env["TWSIG_DESK_UPDATE_FEED"] = str(_release(tmp_path, "99.0.0"))
+    prefs = tmp_path / "prefs.json"
+
+    def stored():
+        return json.loads(prefs.read_text(encoding="utf-8")) if prefs.exists() else {}
+
+    app = subprocess.Popen([str(desk)], env=env, cwd=str(tmp_path), stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL)
+    leftovers = set()
+    try:
+        deadline = time.monotonic() + 60
+        lines = []
+        while time.monotonic() < deadline:
+            lines = probe.read_text(encoding="utf-8").splitlines() if probe.exists() else []
+            if any(line.startswith("page ") for line in lines) or app.poll() is not None:
+                break
+            time.sleep(0.2)
+        assert any(line.startswith("page ") for line in lines), lines
+        deadline = time.monotonic() + (15 if with_feed else 2)
+        while time.monotonic() < deadline and "update.check" not in stored():
+            time.sleep(0.2)
+        assert ("update.check" in stored()) is with_feed
+        assert "updated" not in lines
+    finally:
+        # as above: never orphan the demo server
+        found = subprocess.run(["pgrep", "-P", str(app.pid)], capture_output=True, text=True).stdout.split()
+        leftovers.update(int(pid) for pid in found)
+        if app.poll() is None:
+            app.send_signal(signal.SIGTERM)
+            try:
+                app.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                app.kill()
+                app.wait()
+        time.sleep(0.5)
+        for pid in leftovers:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except ProcessLookupError:
+                pass

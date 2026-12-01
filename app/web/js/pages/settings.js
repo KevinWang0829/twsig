@@ -4,7 +4,9 @@
 // every word and number comes from the model or text.js. No red or green: a higher or lower figure is not coloured.
 // Inside the Mac app (shell.js) the 更新 section ends with 每天幾點更新 (model/schedule.js): drawn from the app's last
 // answer, then read again from the app after the page is drawn; no answer within the time-out, no rows. A change the
-// app did not answer keeps the rows of the last answer.
+// app did not answer keeps the rows of the last answer. Under them, also only inside the app, the app's own version
+// and, when the app knows a newer one, 新版 with 更新 (model/update.js): the app is asked again whenever it says its
+// update changed (updateChanged, on the app's twsig:update event).
 import { T } from "../text.js";
 import { h } from "../ui/dom.js";
 import { dialog, guard, problemLine } from "../ui/dialog.js";
@@ -12,6 +14,7 @@ import { focusBack } from "../ui/row-actions.js";
 import { formDialog } from "./holdings-dialogs.js";
 import * as M from "../model/settings.js";
 import * as SC from "../model/schedule.js";
+import * as UP from "../model/update.js";
 import { shell } from "../shell.js";
 
 const S = T.settings;
@@ -19,6 +22,8 @@ const C = T.schedule;
 const page = { root: null, app: null, vm: null };
 // 每天幾點更新: the table its rows are added to, the nodes drawn into it, the reply they were drawn from
 const schedule = { table: null, nodes: [], reply: null };
+// 版本 and 新版: a table of their own under that one, the nodes drawn into it, the reply they were drawn from
+const update = { table: null, nodes: [], reply: null };
 
 function cell(text, cls) {
   return h("div", cls ? { class: cls } : null, text);
@@ -160,9 +165,10 @@ function drawSchedule(table, reply) {
   }
 }
 
-// The app's answer to a message, or null when there is none (rejected, timed out).
-async function ask(message) {
-  const sh = shell();
+// The app's answer to a message, or null when there is none (rejected, timed out; timeoutMs: shell.js's own when
+// not given).
+async function ask(message, timeoutMs) {
+  const sh = shell(timeoutMs);
   if (!sh) return null;
   try {
     return await sh.call(message);
@@ -235,6 +241,84 @@ async function changeTime(row) {
   focusBack(page.root, `schedule:${row.key}`);
 }
 
+// ---- 版本 and 新版 (only inside the Mac app)
+
+// One guard for both actions: only one check or install is ever going.
+const updateAction = guard((row) => (row.key === "latest" ? installUpdate() : checkUpdate()));
+
+// What ends a row: the word of what the app is doing, 更新 as a real action that is always in view (the neutral
+// button), 檢查 as a quiet row action; nothing when the row has neither.
+function updateEnd(row) {
+  if (row.status) return h("div", { class: "st-do secondary", role: "status" }, row.status);
+  if (!row.action) return null;
+  const latest = row.key === "latest";
+  return h("div", { class: latest ? "st-do" : "act" },
+    h("button", { type: "button", class: latest ? "btn-neutral" : "btn-quiet", "data-key": `update:${row.key}`,
+      "aria-label": `${row.action} ${row.label}`, onclick: () => updateAction(row) }, row.action));
+}
+
+// The rows (and the lines of an install that stopped under them) drawn again from a reply; null takes them away.
+function drawUpdate(table, reply) {
+  if (table !== update.table || !table.isConnected) return;
+  for (const node of update.nodes) node.remove();
+  update.nodes = [];
+  const r = UP.rows(reply);
+  update.reply = r ? reply : null;
+  if (!r) return;
+  update.nodes = r.rows.map((row) => h("div", { class: "row st-pair" }, cell(row.label, "secondary"), cell(row.value), updateEnd(row)));
+  table.append(...update.nodes);
+  if (r.lines.length) {
+    const lines = h("div", { class: "caveats" }, r.lines.map(problemLine));
+    table.after(lines);
+    update.nodes.push(lines);
+  }
+}
+
+// Drawn only when it differs; focus on one of the rows' buttons goes to the same button drawn again (to the page
+// heading when the button is gone: an install took its place), any other focus is left alone.
+function redrawUpdate(table, reply) {
+  if (UP.sameReply(reply, update.reply)) return;
+  const active = document.activeElement;
+  const key = active && active.dataset && (active.dataset.key || "").startsWith("update:") ? active.dataset.key : null;
+  drawUpdate(table, reply);
+  if (key) focusBack(page.root, key, { preventScroll: true });
+}
+
+// After a draw of the page: the rows of the last reply at once, then the app's answer.
+function readUpdate(table) {
+  if (!shell()) return;
+  drawUpdate(table, update.reply);
+  ask({ op: "update.get" }).then((reply) => redrawUpdate(table, reply));
+}
+
+// The app said its update changed (a newer version became known, an install moved on or stopped): the rows on screen
+// are read again; an answer that does not come keeps them.
+export function updateChanged() {
+  const table = update.table;
+  if (!table || !table.isConnected || !shell()) return;
+  ask({ op: "update.get" }).then((reply) => redrawUpdate(table, UP.kept(reply, update.reply)));
+}
+
+async function checkUpdate() {
+  const before = update.reply;
+  if (!before) return;
+  redrawUpdate(update.table, UP.started(before, "checking"));
+  const answer = await ask({ op: "update.check" }, UP.TIMEOUT.check);
+  // no answer: what the app says now (it may still be checking), else the rows as they were
+  redrawUpdate(update.table, UP.kept(answer || await ask({ op: "update.get" }), before));
+}
+
+// 更新: the app downloads, checks and swaps, then reopens itself (this page goes with it). Until then the row says
+// what the app is doing; an install that stopped comes back with its lines.
+async function installUpdate() {
+  const before = update.reply;
+  if (!before) return;
+  redrawUpdate(update.table, UP.started(before, "downloading"));
+  const answer = await ask({ op: "update.install" }, UP.TIMEOUT.install);
+  if (UP.installed(answer)) return;
+  redrawUpdate(update.table, UP.kept(answer || await ask({ op: "update.get" }), before));
+}
+
 export function render(root, vm, app) {
   page.root = root;
   page.app = app;
@@ -242,6 +326,8 @@ export function render(root, vm, app) {
   // the last reply is kept across draws (readSchedule draws it at once)
   schedule.table = pairs(vm.update);
   schedule.nodes = [];
+  update.table = pairs([]);
+  update.nodes = [];
   root.append(h("div", { class: "settings" },
     h("h2", null, S.section.rules),
     sharesSection(vm),
@@ -254,6 +340,8 @@ export function render(root, vm, app) {
     h("h2", null, S.section.minOrder),
     feeRows([vm.minOrder]),
     h("h2", null, S.section.update),
-    schedule.table));
+    schedule.table,
+    update.table));
   readSchedule(schedule.table);
+  readUpdate(update.table);
 }

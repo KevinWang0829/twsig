@@ -37,6 +37,19 @@ final class BridgeRequestTests: XCTestCase {
         XCTAssertNil(BridgeRequest.parse("window.drag"))
     }
 
+    func testUpdateOpsAreExactlyTheirOp() {
+        XCTAssertEqual(BridgeRequest.parse(["op": "update.get"]), .updateGet)
+        XCTAssertEqual(BridgeRequest.parse(["op": "update.check"]), .updateCheck)
+        XCTAssertEqual(BridgeRequest.parse(["op": "update.install"]), .updateInstall)
+        for op in ["update.get", "update.check", "update.install"] {
+            XCTAssertNil(BridgeRequest.parse(["op": op, "version": "9.9.9"]), op)
+            XCTAssertNil(BridgeRequest.parse(["op": op, "url": "https://example.com/x.zip"]), op)
+        }
+        for op in ["update", "update.Get", "update.set", "update.install ", "update.relaunch", "install"] {
+            XCTAssertNil(BridgeRequest.parse(["op": op]), op)
+        }
+    }
+
     func testCopyAcceptReply() {
         func ok(_ object: [String: Any]) -> Bool? { object["ok"] as? Bool }
         func problems(_ object: [String: Any]) -> [String]? { object["problems"] as? [String] }

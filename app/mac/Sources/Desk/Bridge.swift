@@ -9,6 +9,10 @@ import WebKit
 ///   {op: "window.drag"} -> {ok: true}: the window follows the pointer of the current left-mouse-down (nothing when
 ///     the current event is not one); {op: "window.zoom"} -> {ok: true}: the window zooms. Only when `movesWindow`
 ///     (the app, never the snapshot tool); else unknown.
+///   {op: "update.get"} -> UpdateReply at once ({version, standalone, canUpdate, latest, state, problems});
+///   {op: "update.check"} -> the same after the feed was read; {op: "update.install"} -> {installed: "x.y.z"} once
+///     the new bundle is in place (the app then reopens itself; never in dry mode), else UpdateReply. No `updates`
+///     -> unknown.
 ///   anything else, another origin or no service -> {problems: ["unknown"]} (BridgeRequest decides)
 final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     /// The server's address (WebController.load); messages from any other origin are refused.
@@ -18,7 +22,15 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     var guardian: Guard?
     /// The page may move and zoom its window (the app sets it; the snapshot tool never does).
     var movesWindow = false
+    /// The app's own update; nil answers its three ops as unknown.
+    var updates: UpdateService?
+    /// The app (never the snapshot tool): reading the rows also starts a check when the last one is a day old.
+    var autoChecks = false
+    /// The new bundle is in place (main thread): the app reopens itself.
+    var onInstalled: (() -> Void)?
     private let work = DispatchQueue(label: "local.twsig.desk.bridge")
+    /// A check or an install may take minutes: never on the queue of the schedule's and the copy's answers.
+    private let updateWork = DispatchQueue(label: "local.twsig.desk.update", attributes: .concurrent)
 
     static let unknown: [String: Any] = ["problems": ["unknown"]]
 
@@ -43,6 +55,61 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
                                                userHome: FileManager.default.homeDirectoryForCurrentUser),
               let file = config.prefsFile else { return nil }
         return service(config: config, prefs: FilePrefs(file: file), runner: nil)
+    }
+
+    /// The update service of this process: the network only for the real feed, files for a dry mode's feed file.
+    static func updateService(config: Config, prefs: Prefs, dry: Bool, translocated: Bool = false,
+                              tool: Bool = false) -> UpdateService {
+        let plan = UpdatePlan.resolve(env: ProcessInfo.processInfo.environment, dry: dry,
+                                      standalone: config.standalone, translocated: translocated,
+                                      bundle: Bundle.main.bundleURL, version: AppVersion.string, tool: tool)
+        let fetcher: UpdateFetcher = plan.local ? FileFetcher() : NetFetcher(version: AppVersion.string)
+        let identity = AppIdentity(bundleID: Bundle.main.bundleIdentifier ?? AppVersion.identifier,
+                                   version: plan.version)
+        return UpdateService(plan: plan, prefs: prefs,
+                             updater: Updater(identity: identity, fetcher: fetcher, runner: SystemProcessRunner(),
+                                              lockFile: config.runLock))
+    }
+
+    /// The snapshot mode's update service: only in dry mode with a preferences file.
+    static func dryUpdates() -> UpdateService? {
+        let env = ProcessInfo.processInfo.environment
+        guard env["TWSIG_DESK_DRY"] == "1",
+              let config = try? Config.resolve(env: env, bundleResources: Bundle.main.resourceURL,
+                                               userHome: FileManager.default.homeDirectoryForCurrentUser),
+              let file = config.prefsFile else { return nil }
+        return updateService(config: config, prefs: FilePrefs(file: file), dry: true)
+    }
+
+    /// The app's start and each wake: a check when the last one is a day old (the window never waits).
+    func checkUpdateIfDue() {
+        guard autoChecks, let updates = updates else { return }
+        updateWork.async { updates.checkIfDue() }
+    }
+
+    private func update(_ request: BridgeRequest, replyHandler: @escaping (Any?, String?) -> Void) {
+        guard let updates = updates else {
+            replyHandler(Bridge.unknown, nil)
+            return
+        }
+        switch request {
+        case .updateCheck:
+            updateWork.async {
+                let object = updates.check().object
+                DispatchQueue.main.async { replyHandler(object, nil) }
+            }
+        case .updateInstall:
+            updateWork.async {
+                let outcome = updates.install()
+                DispatchQueue.main.async {
+                    replyHandler(outcome.object, nil)
+                    if case .installed = outcome { self.onInstalled?() }
+                }
+            }
+        default:
+            replyHandler(updates.get().object, nil)
+            checkUpdateIfDue()
+        }
     }
 
     /// The app's start: the agent brought in step on the same queue as the page's changes (the window never waits).
@@ -77,6 +144,10 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             replyHandler(["ok": true], nil)
             return
         }
+        if request == .updateGet || request == .updateCheck || request == .updateInstall {
+            update(request, replyHandler: replyHandler)
+            return
+        }
         let service = self.service
         let guardian = self.guardian
         let at = TaipeiClock.minute(Date())
@@ -91,7 +162,7 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
                 object = service?.set(evening: evening, morning: morning, enabled: enabled).object ?? Bridge.unknown
             case .accept:
                 object = guardian.map { BridgeRequest.acceptReply($0.accept(at: at)) } ?? Bridge.unknown
-            case .drag, .zoom:
+            case .drag, .zoom, .updateGet, .updateCheck, .updateInstall:
                 object = Bridge.unknown
             }
             DispatchQueue.main.async { replyHandler(object, nil) }

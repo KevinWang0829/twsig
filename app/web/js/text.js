@@ -416,6 +416,17 @@ export const T = {
     range: { evening: "要在 15:00 到 22:00 之間", morning: "要在 07:00 到 08:30 之間" },
     form: "時間寫成 21:30 這樣",
   },
+  // The app's own version and its newer release on the Settings page (only inside the Mac app): the two rows, their
+  // actions and what stands in for an action while the app works
+  appUpdate: {
+    version: "版本",
+    latest: "新版",
+    install: "更新",
+    check: "檢查",
+    checking: "檢查中",
+    downloading: "下載中",
+    installing: "安裝中",
+  },
   // First-time setup: the user's starting account, written to the ledger once.
   downloading: "正在下載資料",
   setupConfirm: "這些會一次寫進帳本，只寫這一次；之後的更正在持股頁做。",
@@ -456,7 +467,8 @@ export const T = {
   },
   // The Help page (說明): the topics whose titles no other key gives.
   help: {
-    section: { market: "大盤急跌與漲停", after: "賣出之後", levels: "規則等級", differences: "和回測不一樣的地方" },
+    section: { market: "大盤急跌與漲停", after: "賣出之後", levels: "規則等級", differences: "和回測不一樣的地方", appUpdate: "App 的更新" },
+    appUpdate: "下載來的 App 每天最多到 GitHub 看一次有沒有新版。有的話，設定頁「更新」那一區會多一列「新版」；按「更新」，它會下載新版、核對檔案、換掉原本的 App，再自己重新打開。帳本、紀錄和資料都不會動。App 所在的資料夾不能寫入時沒辦法自己換，要自己下載新版來換。從原始碼建置的 App 不會自己更新。",
   },
   nav: {
     today: "今天",

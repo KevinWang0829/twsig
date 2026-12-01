@@ -48,6 +48,13 @@ final class WebController: NSObject, WKNavigationDelegate {
         webView.evaluateJavaScript("window.dispatchEvent(new Event('twsig:ran'))", completionHandler: nil)
     }
 
+    /// The app's own update changed (a newer version is known, an install moved on or stopped): the page reads
+    /// the rows again.
+    func signalUpdate() {
+        guard base != nil else { return }
+        webView.evaluateJavaScript("window.dispatchEvent(new Event('twsig:update'))", completionHandler: nil)
+    }
+
     /// A menu item of the app: one `twsig:menu` event with its detail (the page applies its own guards).
     func menu(_ detail: String) {
         guard base != nil, let script = MenuCommand.script(detail) else { return }

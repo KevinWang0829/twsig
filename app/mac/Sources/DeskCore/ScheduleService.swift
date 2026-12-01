@@ -130,10 +130,14 @@ public enum BridgeRequest: Equatable {
     case drag
     /// A double click there: the window zooms.
     case zoom
+    /// The page's 版本 and 新版 rows: what is known, a check now, and the install (UpdateService).
+    case updateGet
+    case updateCheck
+    case updateInstall
 
     /// {op: "schedule.get"}, {op: "schedule.set", evening, morning, enabled} with string times and a real boolean,
-    /// {op: "copy.accept"}, {op: "window.drag"} or {op: "window.zoom"}; any other shape, an extra field or another
-    /// op -> nil.
+    /// {op: "copy.accept"}, {op: "window.drag"}, {op: "window.zoom"}, {op: "update.get"}, {op: "update.check"} or
+    /// {op: "update.install"}; any other shape, an extra field or another op -> nil.
     public static func parse(_ body: Any) -> BridgeRequest? {
         guard let dict = body as? [String: Any], let op = dict["op"] as? String else { return nil }
         switch op {
@@ -145,6 +149,12 @@ public enum BridgeRequest: Equatable {
             return dict.count == 1 ? .drag : nil
         case "window.zoom":
             return dict.count == 1 ? .zoom : nil
+        case "update.get":
+            return dict.count == 1 ? .updateGet : nil
+        case "update.check":
+            return dict.count == 1 ? .updateCheck : nil
+        case "update.install":
+            return dict.count == 1 ? .updateInstall : nil
         case "schedule.set":
             guard dict.count == 4, let evening = dict["evening"] as? String, let morning = dict["morning"] as? String,
                   let flag = dict["enabled"] as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else { return nil }

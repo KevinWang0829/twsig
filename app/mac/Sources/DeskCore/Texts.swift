@@ -36,6 +36,26 @@ public enum Texts {
         }
     }
 
+    // The app's own update (Updater, UpdateService): the lines of a check or an install that stopped
+    public static let updateFeedUnreadable = "讀不懂新版的資料"
+    public static let updateNotRelease = "最新的版本還是草稿或預覽版"
+    public static func updateNoAsset(_ name: String) -> String { "新版裡沒有 \(name)" }
+    public static let updateBadAddress = "新版的下載位址不在 GitHub"
+    public static let updateFetchFailed = "連不上 GitHub"
+    public static let updateSizeMismatch = "下載的檔案大小不對"
+    public static let updateDigestMismatch = "下載的檔案和 GitHub 公布的檢查碼不合"
+    public static let updateUnpackFailed = "解不開下載的檔案"
+    public static let updateBundleCount = "下載的檔案裡不是剛好一個 App"
+    public static let updateWrongApp = "下載的不是這個 App"
+    public static let updateWrongVersion = "下載的 App 版本不對"
+    public static let updateIncomplete = "下載的 App 少了檔案"
+    public static let updateBusy = "資料更新正在執行，等它結束再試一次"
+    public static let updateSwapFailed = "換不上新的 App，原本的 App 沒有動"
+    public static func updateStranded(_ path: String) -> String { "換到一半停了，原本的 App 現在在 \(path)" }
+    public static let updateNoTarget = "找不到要換掉的 App"
+    public static let updateNotWritable = "App 所在的資料夾不能寫入，沒辦法自己更新"
+    public static let updateUnavailable = "這個 App 不會自己更新"
+
     // Menus
     public static let about = "關於"
     public static let quit = "結束"

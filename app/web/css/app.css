@@ -666,6 +666,10 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
 .st-pair { grid-template-columns: minmax(144px, 1fr) minmax(0, 1fr); }
 /* 每天幾點更新 (Mac app only): a pair row whose action sits at the end of its value cell, so it lines up with the pairs above */
 .st-pair > :nth-child(2), .st-pair > .act { grid-area: 1 / 2; }
+/* 版本 and 新版 (Mac app only): what ends the row sits in the same place; 更新 is a real action, always in view, as
+   tall as the row's line; while the app works, a word stands there instead */
+.st-pair > .st-do { grid-area: 1 / 2; display: flex; justify-content: flex-end; align-items: center; }
+.settings .st-do .btn-neutral { padding: 0 var(--space-3); font-size: 14px; line-height: 24px; }
 .st-fee { grid-template-columns: minmax(144px, 1fr) minmax(96px, 1fr) 80px; }
 
 .setup .field input { background: var(--hover); }
