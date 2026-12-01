@@ -52,6 +52,27 @@ def test_chinese_text_lives_only_in_texts_swift():
             assert not CJK.search(line), f"{path}:{number}"
 
 
+def test_the_sidebar_is_as_wide_as_the_pages_navigation():
+    """The window's sidebar material (Layout.swift) lies exactly under the page's navigation column (app.css)."""
+    swift = (MAC / "Sources" / "DeskCore" / "Layout.swift").read_text(encoding="utf-8")
+    css = (ROOT / "app" / "web" / "css" / "app.css").read_text(encoding="utf-8")
+    native = re.search(r"static let sidebarWidth = (\d+)(?:\.0)?\b", swift)
+    page = re.search(r"\.app\s*\{[^}]*grid-template-columns:\s*(\d+)px\s+minmax\(0, 1fr\)", css)
+    assert native and page
+    assert native.group(1) == page.group(1) == "184"
+
+
+def test_the_menu_details_are_the_pages_routes():
+    """Every detail the menus send is one route.js accepts: go:<route> for each of the seven pages, and update."""
+    swift = (MAC / "Sources" / "DeskCore" / "Layout.swift").read_text(encoding="utf-8")
+    route_js = (ROOT / "app" / "web" / "js" / "route.js").read_text(encoding="utf-8")
+    routes = re.findall(r'"(\w+)"', re.search(r"export const ROUTES = \[([^\]]*)\]", route_js).group(1))
+    details = re.findall(r'detail: "([\w:]+)"', swift)
+    assert details[:7] == [f"go:{r}" for r in routes]
+    assert sorted(set(details)) == sorted([f"go:{r}" for r in routes] + ["update"])
+    assert 'export const MENU = [...ROUTES.map((name) => `go:${name}`), "update"];' in route_js
+
+
 # --- The executable `Desk`, started only in dry mode with temporary paths ---------------------------------------
 
 FAKE = MAC / "Tests" / "DeskCoreTests" / "Support" / "fake_twsig.py"

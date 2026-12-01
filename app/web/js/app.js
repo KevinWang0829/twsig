@@ -25,12 +25,15 @@
 // or a write is pending, and when the nav link of the page already shown is pressed (ruling R31). A return while a
 // dialog or a menu was open re-reads once when it closes, unless something re-read meanwhile (N6). After a return
 // re-read, focus that was in the page goes back to the same control, else to the heading (N2).
+// Like a desktop app: no web context menu (except in a field); inside the Mac app a press on the toolbar band or the
+// navigation's empty part moves the window (route.dragOf), and the app's menu items (twsig:menu) act as the nav links
+// and the update button do (route.menuStep).
 import { T } from "./text.js";
 import { h, clear } from "./ui/dom.js";
 import { icon } from "./ui/icon.js";
 import { dialog, guard, problemLine, closeAll, onClosed as onDialogClosed } from "./ui/dialog.js";
 import { get, post, load, runAndWait, recalc } from "./api.js";
-import { acceptCopy } from "./shell.js";
+import { acceptCopy, moveWindow } from "./shell.js";
 import { needsRecalc, onList } from "./model/events.js";
 import { linesOf } from "./model/actions.js";
 import * as header from "./model/header.js";
@@ -39,7 +42,7 @@ import { closeMenu, isMenuOpen, onMenuClosed } from "./ui/menu.js";
 import { focusBack } from "./ui/row-actions.js";
 import {
   ROUTES, route, routeCode, pageEndpoints, coalesce, background, watchStep, mainOf, windowStep, closedStep, refocusOf, sameLink, todayOf,
-  blankOf,
+  blankOf, dragOf, menuStep,
 } from "./route.js";
 import * as todayModel from "./model/today.js";
 import * as todayView from "./pages/today.js";
@@ -439,6 +442,34 @@ const restart = guard(async () => {
   settleFocus(el.restartButton);
 });
 
+// What counts as a control for a press that could move the window: anything that acts or can take focus.
+const CONTROL = 'a, button, input, select, textarea, label, summary, [role="button"], [role="menu"], [role="menuitem"], [contenteditable], [tabindex]:not([tabindex="-1"])';
+
+function pressed(event) {
+  const target = event.target instanceof Element ? event.target : null;
+  const kind = dragOf({
+    button: event.button,
+    detail: event.detail,
+    y: event.clientY,
+    inNav: Boolean(target && el.nav.contains(target)),
+    control: Boolean(target && target.closest(CONTROL)),
+    modal: dialogOpen() || Boolean(target && target.closest("#dialog-root")),
+  });
+  if (kind === null) return;
+  event.preventDefault();
+  moveWindow(kind);
+}
+
+function menuCommand(event) {
+  const step = menuStep(event.detail, {
+    stopped: state.stopped, setup: state.setup, modal: dialogOpen(), running: isRunning(), hash: location.hash,
+  });
+  if (step === null) return;
+  if (step.update) update();
+  else if (step.reload) reload();
+  else location.hash = `#/${step.go}`;
+}
+
 const app = {
   act,
   reload,
@@ -462,7 +493,7 @@ function start() {
   buildHeader();
   window.addEventListener("hashchange", () => {
     if (state.stopped) return;
-    el.page.parentElement.scrollTop = 0; // the content column is what scrolls
+    el.page.scrollTop = 0; // the page is what scrolls
     reload();
   });
   onDialogClosed(afterClose);
@@ -473,6 +504,12 @@ function start() {
   window.addEventListener("blur", () => windowEvent("leave"));
   // the Mac app finished a run (ruling S9)
   window.addEventListener("twsig:ran", () => windowEvent("ran"));
+  // the Mac app's menu items
+  window.addEventListener("twsig:menu", menuCommand);
+  document.addEventListener("contextmenu", (event) => {
+    if (!(event.target instanceof Element && event.target.closest("input, textarea"))) event.preventDefault();
+  });
+  if (document.documentElement.classList.contains("in-app")) document.addEventListener("mousedown", pressed);
   reload();
 }
 

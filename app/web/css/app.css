@@ -1,6 +1,13 @@
-/* The page shell: a 152px navigation column and a content column that may shrink (min-width: 0), so the page
-   never scrolls sideways. The window itself never scrolls: the content column does, so an overscroll bounce moves
-   the content and never the navigation. Colours, spacing and radii come from tokens.css. */
+/* The page shell, laid out like a desktop window: the 184px navigation at the window's left edge, full height, and
+   the content column taking the rest. The window never scrolls, nor does the header: the content column is a column
+   whose header (#top) stays and whose page (#page) is the one element that scrolls, full width so its scrollbar sits
+   at the window's right edge; an overscroll bounce moves only the page. What is inside the header and the page keeps
+   a readable measure (1000px, left-aligned). The widths of the media queries below are the window's: the content
+   column is the window less 248px (the navigation and the page's side padding), and every table fits from the
+   smallest window (880px) up. Inside the Mac app (html.in-app, set by the app before the page runs)
+   the top 52px is the window's toolbar band: the traffic lights sit above the navigation, the header's title line is
+   centred in the band, and the navigation is transparent so the window's sidebar material shows through it.
+   Colours, spacing and radii come from tokens.css. */
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
 
@@ -18,28 +25,44 @@ body {
   font-weight: 400;
   font-variant-numeric: tabular-nums;
   -webkit-font-smoothing: antialiased;
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: default;
 }
+
+/* Inside the app the page root is transparent: the sidebar material shows through the navigation, the content
+   column paints the black itself. */
+html.in-app, html.in-app body { background: transparent; }
 
 [hidden] { display: none; }
 
+/* A desktop app's hand feel: text is not selectable and the pointer stays the arrow; only what is typed, the 說明
+   page's paragraphs and the problem lines can be selected (and show the text cursor). Nothing is dragged out. */
 a { color: inherit; text-decoration: none; }
-button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: default; }
+a, label { cursor: default; }
+a, img, svg { -webkit-user-drag: none; }
+input:not([type="radio"]):not([type="checkbox"]), textarea, .help p, .top-lines, .section-problems, .dialog-problems {
+  -webkit-user-select: text;
+  user-select: text;
+  cursor: text;
+}
 
 :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 
 /* An icon: an 18px glyph centred in a transparent 24px frame. */
 .icon { display: inline-flex; flex: none; width: 24px; height: 24px; align-items: center; justify-content: center; }
 
-/* Four columns: the two outer ones centre the 1200px of navigation and content in a wide window. The content
-   column also takes the outer column to its right, so its scrollbar sits at the window's edge. */
+/* Two columns: the navigation at the window's left edge (its width is the app's sidebar, app/mac Layout.swift) and
+   the content column. */
 .app {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 152px minmax(0, 1048px) minmax(0, 1fr);
+  grid-template-columns: 184px minmax(0, 1fr);
   height: 100vh;
 }
 
 nav {
-  grid-column: 2;
+  grid-column: 1;
   min-height: 0;
   overflow-y: auto;
   padding: var(--space-12) var(--space-4);
@@ -47,6 +70,7 @@ nav {
   flex-direction: column;
   gap: var(--space-1);
 }
+html.in-app nav { padding-top: 52px; }
 
 /* during first-time setup the nav is hidden but keeps its column, so the page does not move into it */
 nav[hidden] { display: flex; visibility: hidden; }
@@ -60,24 +84,42 @@ nav a {
 
 nav a:hover { background: var(--hover); }
 nav a[aria-current="page"] { color: var(--text); background: var(--hover); }
+/* on the app's sidebar material the dark hover colour would not show: the pointed-at and the current item get a
+   light translucent fill, as in a native sidebar */
+html.in-app nav a:hover, html.in-app nav a[aria-current="page"] { background: color-mix(in srgb, var(--text) 10%, transparent); }
 
 .content {
-  grid-column: 3 / 5;
+  grid-column: 2;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+}
+
+#top { flex: none; min-width: 0; padding: var(--space-12) var(--space-8) 0; }
+html.in-app #top { padding-top: 0; }
+#top > * { max-width: 1000px; }
+
+#page {
+  flex: 1 1 auto;
   min-width: 0;
   min-height: 0;
   overflow-y: auto;
-  padding: var(--space-12) var(--space-8) var(--space-24) var(--space-4);
+  padding: 0 var(--space-8) var(--space-24);
 }
-/* what is in the content column keeps the width it has inside the 1048px column */
-.content > * { max-width: 1000px; }
+/* what is in the page keeps the readable measure */
+#page > * { max-width: 1000px; }
 
 /* The header: the title with its sub line beside it and the update button at the right; under it the notes and the
    problem lines, one 14px row each; under them the button that continues the record. Nothing boxed. */
-#top { min-width: 0; }
 #top:empty { display: none; }
 .top-line { display: flex; align-items: center; justify-content: space-between; gap: var(--space-4); min-width: 0; }
+/* inside the app the title line fills the 52px toolbar band, so the title and the update button are centred in it */
+html.in-app .top-line { min-height: 52px; }
 .top-heading { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--space-3); min-width: 0; }
-.top-sub { color: var(--text-secondary); font-size: 14px; }
+/* a 20px line keeps the sub line on the title's baseline without making the line taller than the title's 24px */
+.top-sub { color: var(--text-secondary); font-size: 14px; line-height: 20px; }
 .top-update {
   display: inline-flex;
   flex: none;
@@ -125,7 +167,7 @@ h1:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
 .btn-quiet:hover:not(:disabled) { color: var(--text); background: var(--hover); }
 
 /* The dialog: one surface above a dimmed page, 24px radius, one soft shadow. The page behind does not scroll. */
-body.modal-open .content { overflow-y: hidden; }
+body.modal-open #page { overflow-y: hidden; }
 .dialog-backdrop {
   position: fixed;
   inset: 0;
@@ -148,7 +190,6 @@ body.modal-open .content { overflow-y: hidden; }
 .dialog h2 { margin: 0 0 var(--space-6); font-size: 18px; }
 .dialog-problems:not(:empty) { margin-top: var(--space-6); }
 .dialog-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); margin-top: var(--space-8); }
-#page { min-width: 0; }
 
 h1 { font-size: 18px; line-height: 24px; font-weight: 600; }
 h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-12) 0 var(--space-3); }
@@ -189,7 +230,7 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
 .today .bar-buttons, .candidates .bar-buttons { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-3); }
 
 /* A row's own actions have a column of their own at the right of the row grid (.list and .cand), so they never
-   cover a cell, and nothing moves when they appear. On a wide window they are quiet text buttons; below 960px one
+   cover a cell, and nothing moves when they appear. On a wide window they are quiet text buttons; below 1008px one
    24px more button in a 24px column opens a menu of the same actions (ui/menu.js). */
 .today .row > .act, .holdings .row > .act, .ideas .row > .act, .candidates .row > .act { display: flex; justify-content: flex-end; align-items: center; min-width: 0; overflow: visible; }
 .act-wide { display: flex; justify-content: flex-end; align-items: center; gap: var(--space-1); }
@@ -249,19 +290,19 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
 .cand > .kind { word-break: keep-all; }
 .cand > .small { font-size: 14px; }
 
-@media (max-width: 1099px) {
+@media (max-width: 1147px) {
   .cand.wide .c-level { display: none; }
   .today .cand, .candidates .cand { column-gap: var(--space-3); }
   .cand.wide { grid-template-columns: 144px minmax(96px, 1fr) minmax(68px, 1fr) minmax(72px, 1fr) minmax(56px, 1fr) 48px 136px; }
 }
-@media (max-width: 959px) {
+@media (max-width: 1007px) {
   .list { grid-template-columns: 48px 152px minmax(80px, 1fr) minmax(88px, 1fr) minmax(0, 2fr) 24px; }
   .cand .c-level { display: none; }
   .cand, .cand.wide { grid-template-columns: 144px minmax(96px, 1fr) minmax(68px, 1fr) minmax(72px, 1fr) minmax(56px, 1fr) 48px 24px; }
   .act-wide { display: none; }
   .more { display: inline-flex; }
 }
-@media (max-width: 799px) {
+@media (max-width: 847px) {
   .cand .c-distance { display: none; }
   .cand, .cand.wide { grid-template-columns: 144px minmax(96px, 1fr) minmax(68px, 1fr) minmax(72px, 1fr) 48px 24px; }
 }
@@ -347,11 +388,11 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
 /* a head wraps at its space (同期 | 0050) rather than run past its column */
 .holdings .head > div { white-space: normal; word-break: keep-all; }
 
-@media (max-width: 1199px) {
+@media (max-width: 1247px) {
   .c-core { display: none; }
   .stocks { grid-template-columns: minmax(var(--hn), 2fr) minmax(var(--hs), 1fr) repeat(2, minmax(var(--hp), 1fr)) repeat(2, minmax(56px, 1fr)) minmax(72px, 1fr) minmax(var(--hd), 1fr) 136px; }
 }
-@media (max-width: 1099px) {
+@media (max-width: 1147px) {
   .c-rank { display: none; }
   /* the stocks' actions fold into the 24px more button here too, so the figure columns keep their room */
   .stocks .act-wide { display: none; }
@@ -364,7 +405,7 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
   .lots .more { display: inline-flex; }
   .lots { grid-template-columns: minmax(96px, 1fr) minmax(var(--hs), 1fr) minmax(var(--hp), 1fr) minmax(56px, 1fr) minmax(72px, 1fr) minmax(var(--hd), 1fr) minmax(56px, 1fr) 24px; }
 }
-@media (max-width: 959px) {
+@media (max-width: 1007px) {
   /* the figure columns keep room for large values: the gaps between them narrow instead */
   .holdings .row { column-gap: var(--space-3); }
   .stocks { grid-template-columns: minmax(var(--hn-narrow), 2fr) minmax(var(--hs), 1fr) repeat(2, minmax(var(--hp), 1fr)) repeat(2, minmax(56px, 1fr)) minmax(var(--hd), 1fr) 24px; }
@@ -372,7 +413,7 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
   .lots { grid-template-columns: minmax(96px, 1fr) minmax(var(--hs), 1fr) minmax(var(--hp), 1fr) minmax(56px, 1fr) minmax(72px, 1fr) minmax(var(--hd), 1fr) minmax(56px, 1fr) 24px; }
   .lines { grid-template-columns: minmax(96px, 1fr) minmax(72px, 1fr) minmax(var(--hs), 1fr) minmax(var(--hp), 1fr) minmax(56px, 1fr) 24px; }
 }
-@media (max-width: 879px) {
+@media (max-width: 927px) {
   .c-since { display: none; }
   /* a lot's 0050 over the same period drops before anything else of the lot */
   .l-core { display: none; }
@@ -412,7 +453,7 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
 .form-line:first-child, .form-line.plain { color: var(--text); font-size: 16px; line-height: 24px; }
 .form-line.plain + .form-line.plain { margin-top: var(--space-1); }
 .field-radios { display: flex; gap: var(--space-4); }
-.field-radio, .field-check { display: inline-flex; align-items: center; gap: var(--space-2); cursor: pointer; }
+.field-radio, .field-check { display: inline-flex; align-items: center; gap: var(--space-2); cursor: default; }
 .field .field-radio input { width: auto; padding: 0; }
 .field-radio .field-text, .field-check .field-text { white-space: nowrap; }
 .field-aside { font-size: 14px; color: var(--text-secondary); }
@@ -438,11 +479,11 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
 /* the user's own line breaks are kept */
 .idea-notes p { font-size: 14px; line-height: 20px; color: var(--text-secondary); overflow-wrap: anywhere; white-space: pre-line; }
 .idea-note-label { margin-right: var(--space-2); }
-@media (max-width: 1099px) {
+@media (max-width: 1147px) {
   .i-rank { display: none; }
   .ideas-grid { grid-template-columns: minmax(144px, 2fr) minmax(0, 2fr) var(--id) minmax(0, 1fr) minmax(64px, 1fr) minmax(72px, 1fr) 144px; }
 }
-@media (max-width: 959px) {
+@media (max-width: 1007px) {
   .i-core { display: none; }
   .ideas-grid { grid-template-columns: minmax(144px, 2fr) minmax(0, 2fr) var(--id) minmax(0, 1fr) minmax(64px, 1fr) 24px; }
 }
@@ -457,11 +498,11 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
 .rank { grid-template-columns: 40px minmax(176px, 2fr) minmax(120px, 1fr) minmax(80px, 1fr) minmax(64px, 1fr) minmax(64px, 1fr) 88px; }
 /* the quiet button's text starts where the rows' text starts */
 .candidates .toggle { margin: var(--space-3) 0 0 calc(-1 * var(--space-4)); }
-@media (max-width: 959px) {
+@media (max-width: 1007px) {
   .rank .c-distance { display: none; }
   .rank { grid-template-columns: 40px minmax(176px, 2fr) minmax(120px, 1fr) minmax(80px, 1fr) minmax(64px, 1fr) 24px; }
 }
-@media (max-width: 759px) {
+@media (max-width: 807px) {
   .rank .c-close { display: none; }
   .rank { grid-template-columns: 40px minmax(176px, 2fr) minmax(120px, 1fr) minmax(80px, 1fr) 24px; }
 }
@@ -469,9 +510,9 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
 /* The Scorecard page. Read-only rows of figures: the account's two amounts with the chart and its legend, the
    sources' four counts, the sales and the purchases, the ideas, the record. No red or green. Day and fill columns
    are as wide as the table needs (a day may carry its year, ruling R25: .sc-table.years). As the window narrows
-   the sales drop the shares (≤1199px), the fills (≤1099px), the list's close (≤959px); the purchases drop the
-   fill against the open (≤1199px), the fill (≤1099px; a bought row then shows its fill's day with its result), the
-   source (≤879px). The list day, the stock, the result (with
+   the sales drop the shares (≤1247px), the fills (≤1147px), the list's close (≤1007px); the purchases drop the
+   fill against the open (≤1247px), the fill (≤1147px; a bought row then shows its fill's day with its result), the
+   source (≤927px). The list day, the stock, the result (with
    清單是事後才寫的 under it), both returns and the higher or beat word never drop: a verdict always stands beside
    the two figures it compares. */
 .scorecard .row {
@@ -527,29 +568,29 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
 .sc-idea { grid-template-columns: minmax(128px, 2fr) var(--sc-day) minmax(64px, 1fr) minmax(64px, 1fr) minmax(64px, 1fr) minmax(56px, 1fr); }
 .record-problems { display: flex; flex-direction: column; margin-bottom: var(--space-2); }
 .record-line { color: var(--text-secondary); }
-@media (max-width: 1199px) {
+@media (max-width: 1247px) {
   .s-shares, .s-vsopen { display: none; }
   .sc-sale { grid-template-columns: var(--sc-day) minmax(112px, 2fr) minmax(68px, 1fr) minmax(var(--sc-fill), 1fr) minmax(128px, 2fr) minmax(56px, 1fr) minmax(56px, 1fr) minmax(104px, 1fr); }
   .sc-buy { grid-template-columns: var(--sc-day) minmax(112px, 2fr) minmax(88px, 1fr) minmax(128px, 2fr) minmax(var(--sc-fill), 1fr) minmax(56px, 1fr) minmax(56px, 1fr) minmax(40px, 1fr); }
 }
-@media (max-width: 1099px) {
+@media (max-width: 1147px) {
   .s-fill { display: none; }
   .scorecard .s-trail { display: inline; }
   .sc-sale { grid-template-columns: var(--sc-day) minmax(112px, 1fr) minmax(68px, 1fr) minmax(128px, 3fr) minmax(56px, 1fr) minmax(56px, 1fr) minmax(104px, 1fr); }
   .sc-buy { grid-template-columns: var(--sc-day) minmax(112px, 1fr) minmax(88px, 1fr) minmax(128px, 3fr) minmax(56px, 1fr) minmax(56px, 1fr) minmax(40px, 1fr); }
 }
-@media (max-width: 959px) {
+@media (max-width: 1007px) {
   .s-close { display: none; }
   .sc-sale { grid-template-columns: var(--sc-day) minmax(96px, 1fr) minmax(112px, 3fr) minmax(56px, 1fr) minmax(56px, 1fr) minmax(96px, 1fr); }
 }
-@media (max-width: 879px) {
+@media (max-width: 927px) {
   .s-source { display: none; }
   .scorecard .s-source-under { display: block; }
   .sc-buy { grid-template-columns: var(--sc-day) minmax(96px, 1fr) minmax(112px, 3fr) minmax(56px, 1fr) minmax(56px, 1fr) minmax(40px, 1fr); }
 }
 
 /* The Settings page and first-time setup. Read-only rows of figures (the share options, the trend rule, the six
-   combinations, the fees, the last update): no column ever drops, every table fits at 800px; a row's marks (事後探索,
+   combinations, the fees, the last update): no column ever drops, every table fits at the smallest window (880px); a row's marks (事後探索,
    目前, 登記的主要組合) wrap between their words and are never cut. No red or green: a higher or lower figure is
    not coloured. The setup form's inputs sit on the page, so they take the hover colour as their ground. */
 .settings .row, .setup .row {
@@ -625,10 +666,9 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
   border: 2px solid var(--text-secondary);
   border-radius: var(--radius-s);
   background: transparent;
-  cursor: pointer;
+  cursor: default;
 }
 .field-radio > input[type="radio"]:checked { border: 5px solid var(--text); background: var(--bg); }
 .field-check > input[type="checkbox"]:checked { border-color: var(--text); background: var(--text); }
 .field-radio > input:disabled, .field-check > input:disabled { opacity: 0.4; cursor: default; }
-/* a disabled option's label is not a pointer either */
 .field-radio:has(> input:disabled), .field-check:has(> input:disabled) { cursor: default; }

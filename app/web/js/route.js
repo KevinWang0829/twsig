@@ -167,3 +167,29 @@ export function todayOf(result) {
 export function blankOf({ view, viewRefused, vm }) {
   return vm === null && view === null && !viewRefused ? "noList" : null;
 }
+
+// The Mac app's toolbar band: the top 52px of the window (app.css, html.in-app).
+export const BAND = 52;
+
+// A press in the Mac app's window -> "drag" (the window follows the pointer), "zoom" (a double click) or null.
+// Only the primary button, on the toolbar band (y < BAND) or the navigation's empty part, never on a control (a link,
+// a button, a field, anything focusable) and never while a dialog is open. detail is the event's click count.
+export function dragOf({ button, detail, y, inNav, control, modal }) {
+  if (button !== 0 || control || modal) return null;
+  if (!inNav && !(y < BAND)) return null;
+  if (detail === 2) return "zoom";
+  return detail === 1 ? "drag" : null;
+}
+
+// The Mac app's menu items send one event (twsig:menu) with one of these details.
+export const MENU = [...ROUTES.map((name) => `go:${name}`), "update"];
+
+// What a menu item does, with the guards of a press of the nav link or the update button: nothing while the page is
+// stopped, during first-time setup or under a dialog; "update" nothing while a run is going. A page already shown is
+// re-read (as its nav link does). -> {go: name} | {reload: true} | {update: true} | null
+export function menuStep(detail, { stopped, setup, modal, running, hash }) {
+  if (!MENU.includes(detail) || stopped || setup || modal) return null;
+  if (detail === "update") return running ? null : { update: true };
+  const name = detail.slice(3);
+  return sameLink(hash, name) ? { reload: true } : { go: name };
+}

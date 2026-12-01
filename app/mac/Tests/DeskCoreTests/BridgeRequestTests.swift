@@ -25,6 +25,18 @@ final class BridgeRequestTests: XCTestCase {
         XCTAssertNil(BridgeRequest.parse(["op": "copy.Accept"]))
     }
 
+    func testWindowOpsAreExactlyTheirOp() {
+        XCTAssertEqual(BridgeRequest.parse(["op": "window.drag"]), .drag)
+        XCTAssertEqual(BridgeRequest.parse(["op": "window.zoom"]), .zoom)
+        XCTAssertNil(BridgeRequest.parse(["op": "window.drag", "x": 1]))
+        XCTAssertNil(BridgeRequest.parse(["op": "window.zoom", "y": 20]))
+        XCTAssertNil(BridgeRequest.parse(["op": "window.drag", "op2": "window.zoom"]))
+        for op in ["window.Drag", "window.close", "window.move", "window", "drag", "zoom", "window.zoom "] {
+            XCTAssertNil(BridgeRequest.parse(["op": op]), op)
+        }
+        XCTAssertNil(BridgeRequest.parse("window.drag"))
+    }
+
     func testCopyAcceptReply() {
         func ok(_ object: [String: Any]) -> Bool? { object["ok"] as? Bool }
         func problems(_ object: [String: Any]) -> [String]? { object["problems"] as? [String] }

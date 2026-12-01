@@ -2,7 +2,9 @@ import AppKit
 import WebKit
 @preconcurrency import DeskCore
 
-/// The web view of the local server's pages: only the server's own origin is ever loaded.
+/// The web view of the local server's pages: only the server's own origin is ever loaded. It draws no background:
+/// the page paints its content column black and leaves the navigation transparent over the window's sidebar
+/// material. Before any of the page's code runs, `<html>` gets the class `in-app` (the page's toolbar band).
 @MainActor
 final class WebController: NSObject, WKNavigationDelegate {
     let webView: WKWebView
@@ -17,12 +19,16 @@ final class WebController: NSObject, WKNavigationDelegate {
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
         configuration.userContentController.addScriptMessageHandler(bridge, contentWorld: .page, name: "shell")
+        configuration.userContentController.addUserScript(WKUserScript(
+            source: "document.documentElement.classList.add('in-app')",
+            injectionTime: .atDocumentStart, forMainFrameOnly: true))
         webView = WKWebView(frame: NSRect(x: 0, y: 0, width: 1200, height: 800), configuration: configuration)
         super.init()
         webView.navigationDelegate = self
         webView.allowsBackForwardNavigationGestures = false
         webView.allowsMagnification = false
-        webView.underPageBackgroundColor = .black
+        webView.setValue(false, forKey: "drawsBackground")
+        webView.underPageBackgroundColor = .clear
         if #available(macOS 13.3, *) { webView.isInspectable = false }
     }
 
@@ -40,6 +46,12 @@ final class WebController: NSObject, WKNavigationDelegate {
     func signalRan() {
         guard base != nil else { return }
         webView.evaluateJavaScript("window.dispatchEvent(new Event('twsig:ran'))", completionHandler: nil)
+    }
+
+    /// A menu item of the app: one `twsig:menu` event with its detail (the page applies its own guards).
+    func menu(_ detail: String) {
+        guard base != nil, let script = MenuCommand.script(detail) else { return }
+        webView.evaluateJavaScript(script, completionHandler: nil)
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,

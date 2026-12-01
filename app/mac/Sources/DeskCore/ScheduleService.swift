@@ -126,9 +126,14 @@ public enum BridgeRequest: Equatable {
     case set(evening: String, morning: String, enabled: Bool)
     /// The page's own log restart succeeded: the stored fingerprint copy follows the log (ruling S25).
     case accept
+    /// A press on the toolbar band or the navigation's empty part: the window follows the pointer.
+    case drag
+    /// A double click there: the window zooms.
+    case zoom
 
     /// {op: "schedule.get"}, {op: "schedule.set", evening, morning, enabled} with string times and a real boolean,
-    /// or {op: "copy.accept"}; any other shape, an extra field or another op -> nil.
+    /// {op: "copy.accept"}, {op: "window.drag"} or {op: "window.zoom"}; any other shape, an extra field or another
+    /// op -> nil.
     public static func parse(_ body: Any) -> BridgeRequest? {
         guard let dict = body as? [String: Any], let op = dict["op"] as? String else { return nil }
         switch op {
@@ -136,6 +141,10 @@ public enum BridgeRequest: Equatable {
             return dict.count == 1 ? .get : nil
         case "copy.accept":
             return dict.count == 1 ? .accept : nil
+        case "window.drag":
+            return dict.count == 1 ? .drag : nil
+        case "window.zoom":
+            return dict.count == 1 ? .zoom : nil
         case "schedule.set":
             guard dict.count == 4, let evening = dict["evening"] as? String, let morning = dict["morning"] as? String,
                   let flag = dict["enabled"] as? NSNumber, CFGetTypeID(flag) == CFBooleanGetTypeID() else { return nil }

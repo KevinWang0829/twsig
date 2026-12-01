@@ -38,12 +38,15 @@ enum TaipeiClock {
 }
 
 @MainActor
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     nonisolated static let askedKey = "notifications.asked"
 
     private let setup: Setup
     private var window: NSWindow?
     private let stateView = StateView(frame: NSRect(x: 0, y: 0, width: 1200, height: 800))
+    /// The window's content: the sidebar material at the left edge, the web view over it, the state view over both.
+    private let root = NSView(frame: NSRect(x: 0, y: 0, width: 1200, height: 800))
+    private let sidebar = NSVisualEffectView()
     private let web = WebController()
     private var server: Server?
     private var started = false
@@ -65,7 +68,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     // MARK: - Launch
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.mainMenu = Menus.make(reloadTarget: self)
+        NSApp.mainMenu = Menus.make(target: self)
+        web.bridge.movesWindow = true
         makeWindow()
         web.onFinish = { [weak self] in self?.pageFinished() }
         web.onFail = { [weak self] line in self?.pageFailed(line) }
@@ -94,18 +98,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         server?.stop()
     }
 
+    /// A desktop window: the content reaches under the transparent title bar (the page's 52px toolbar band), the title
+    /// is not drawn, and the navigation sits on the system's sidebar material.
     private func makeWindow() {
         let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1200, height: 800),
-                              styleMask: [.titled, .closable, .miniaturizable, .resizable],
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
                               backing: .buffered, defer: false)
         window.title = Texts.appName
-        window.contentMinSize = NSSize(width: 800, height: 600)
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.contentMinSize = NSSize(width: Layout.minWidth, height: Layout.minHeight)
         window.backgroundColor = .black
         window.appearance = NSAppearance(named: .darkAqua)
         window.isRestorable = false
         window.isReleasedWhenClosed = false
+
+        sidebar.material = .sidebar
+        sidebar.blendingMode = .behindWindow
+        sidebar.state = .followsWindowActiveState
+        sidebar.frame = NSRect(x: 0, y: 0, width: Layout.sidebarWidth, height: root.bounds.height)
+        sidebar.autoresizingMask = [.height, .maxXMargin]
+        web.webView.frame = root.bounds
+        web.webView.autoresizingMask = [.width, .height]
+        stateView.frame = root.bounds
+        stateView.autoresizingMask = [.width, .height]
+        for view in [sidebar, web.webView, stateView] { root.addSubview(view) }
         stateView.show(title: Texts.preparing)
-        window.contentView = stateView
+        window.contentView = root
         window.center()
         if !setup.dry {                     // the autosaved frame lives in UserDefaults
             _ = window.setFrameUsingName("main")
@@ -122,16 +141,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func showState(_ title: String, lines: [String] = [], actions: [StateView.Action] = []) {
         stateView.show(title: title, lines: lines, actions: actions)
-        if window?.contentView !== stateView { window?.contentView = stateView }
+        stateView.isHidden = false
     }
 
     private func showPage() {
-        if window?.contentView !== web.webView { window?.contentView = web.webView }
+        stateView.isHidden = true
         window?.makeFirstResponder(web.webView)
     }
 
     /// The server runs and its page is on screen.
-    private var pageShown: Bool { window?.contentView === web.webView }
+    private var pageShown: Bool { window != nil && stateView.isHidden }
 
     // 2. The Python environment.
     private func beginEnvironment(_ config: Config, _ prefs: Prefs) {
@@ -354,16 +373,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func reloadPage(_ sender: Any?) {
         web.reload()
     }
+
+    /// A menu item that acts in the page (前往, 設定…, 更新資料): its detail, as one `twsig:menu` event.
+    @objc func menuCommand(_ sender: NSMenuItem) {
+        guard pageShown, let detail = sender.representedObject as? String else { return }
+        web.menu(detail)
+    }
+
+    /// The page's menu items are off while a native state screen is showing.
+    func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
+        menuItem.action == #selector(menuCommand(_:)) ? pageShown : true
+    }
 }
 
 @MainActor
 enum Menus {
-    static func make(reloadTarget: AnyObject) -> NSMenu {
+    static func make(target: AnyObject) -> NSMenu {
         let main = NSMenu()
 
         let app = NSMenu(title: Texts.appName)
         app.addItem(withTitle: Texts.about,
                     action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        app.addItem(.separator())
+        app.addItem(command(MenuCommand.settings, target: target))
         app.addItem(.separator())
         app.addItem(withTitle: Texts.hide, action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         app.addItem(.separator())
@@ -382,10 +414,16 @@ enum Menus {
         add(edit, to: main)
 
         let view = NSMenu(title: Texts.viewMenu)
+        view.addItem(command(MenuCommand.update, target: target))
         let reload = view.addItem(withTitle: Texts.reload, action: #selector(AppDelegate.reloadPage(_:)),
                                   keyEquivalent: "r")
-        reload.target = reloadTarget
+        reload.keyEquivalentModifierMask = [.command, .option]
+        reload.target = target
         add(view, to: main)
+
+        let go = NSMenu(title: Texts.goMenu)
+        for page in MenuCommand.pages { go.addItem(command(page, target: target)) }
+        add(go, to: main)
 
         let window = NSMenu(title: Texts.windowMenu)
         window.addItem(withTitle: Texts.closeWindow, action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
@@ -395,6 +433,14 @@ enum Menus {
         add(window, to: main)
         NSApp.windowsMenu = window
         return main
+    }
+
+    private static func command(_ command: MenuCommand, target: AnyObject) -> NSMenuItem {
+        let item = NSMenuItem(title: command.title, action: #selector(AppDelegate.menuCommand(_:)),
+                              keyEquivalent: command.key)
+        item.target = target
+        item.representedObject = command.detail
+        return item
     }
 
     private static func add(_ menu: NSMenu, to main: NSMenu) {

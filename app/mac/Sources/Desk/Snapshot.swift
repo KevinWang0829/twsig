@@ -206,9 +206,11 @@ final class Snapshot {
             let h1 = await string("(document.querySelector('h1') || {}).textContent || null")
 
             var height = options.height
-            // the window never scrolls, the content column does: the page is as tall as the taller of the two
+            // the window and the header never scroll, the page (#page) does: the whole page is the window's height
+            // plus how far the page can scroll
             if case .json(let value) = await evaluate(
-                "Math.max(document.documentElement.scrollHeight, (document.querySelector('.content') || {}).scrollHeight || 0)"),
+                "(function () { const p = document.getElementById('page'); return Math.max("
+                + "document.documentElement.scrollHeight, innerHeight + (p ? Math.max(0, p.scrollHeight - p.clientHeight) : 0)); })()"),
                let number = value as? NSNumber {
                 height = min(Snapshot.maxHeight, max(options.height, number.intValue))
             }

@@ -1,4 +1,4 @@
-import Foundation
+import AppKit
 import WebKit
 @preconcurrency import DeskCore
 
@@ -6,6 +6,9 @@ import WebKit
 ///   {op: "schedule.get"} -> ScheduleReply
 ///   {op: "schedule.set", evening, morning, enabled} -> ScheduleReply
 ///   {op: "copy.accept"} -> {ok: true} or {problems: [lines]} (the page's log restart succeeded; ruling S25)
+///   {op: "window.drag"} -> {ok: true}: the window follows the pointer of the current left-mouse-down (nothing when
+///     the current event is not one); {op: "window.zoom"} -> {ok: true}: the window zooms. Only when `movesWindow`
+///     (the app, never the snapshot tool); else unknown.
 ///   anything else, another origin or no service -> {problems: ["unknown"]} (BridgeRequest decides)
 final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     /// The server's address (WebController.load); messages from any other origin are refused.
@@ -13,6 +16,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
     var service: ScheduleService?
     /// The fingerprint copy the page's `copy.accept` moves; nil (snapshot mode) answers it as unknown.
     var guardian: Guard?
+    /// The page may move and zoom its window (the app sets it; the snapshot tool never does).
+    var movesWindow = false
     private let work = DispatchQueue(label: "local.twsig.desk.bridge")
 
     static let unknown: [String: Any] = ["problems": ["unknown"]]
@@ -55,6 +60,23 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
             replyHandler(Bridge.unknown, nil)
             return
         }
+        if request == .drag || request == .zoom {
+            guard movesWindow else {
+                replyHandler(Bridge.unknown, nil)
+                return
+            }
+            // on the main thread, while the press that sent it is still the current event
+            MainActor.assumeIsolated {
+                guard let window = message.webView?.window else { return }
+                if request == .zoom {
+                    window.performZoom(nil)
+                } else if let event = NSApp.currentEvent, event.type == .leftMouseDown {
+                    window.performDrag(with: event)
+                }
+            }
+            replyHandler(["ok": true], nil)
+            return
+        }
         let service = self.service
         let guardian = self.guardian
         let at = TaipeiClock.minute(Date())
@@ -69,6 +91,8 @@ final class Bridge: NSObject, WKScriptMessageHandlerWithReply {
                 object = service?.set(evening: evening, morning: morning, enabled: enabled).object ?? Bridge.unknown
             case .accept:
                 object = guardian.map { BridgeRequest.acceptReply($0.accept(at: at)) } ?? Bridge.unknown
+            case .drag, .zoom:
+                object = Bridge.unknown
             }
             DispatchQueue.main.async { replyHandler(object, nil) }
         }

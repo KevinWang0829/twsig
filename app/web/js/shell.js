@@ -6,6 +6,9 @@
 //   acceptCopy(sh = shell()) -> Promise: after the log was restarted on this page, the app's stored copy of the log's
 //     fingerprint follows it ({op: "copy.accept"}); the app's answer, or null outside the app, on a failure or a
 //     time-out (the app's own stop screen is then the fallback)
+//   moveWindow(kind, sh = shell()) -> the press on the toolbar band or the navigation moves the window: kind "drag"
+//     ({op: "window.drag"}) or "zoom" ({op: "window.zoom"}); nothing outside the app or for any other kind; the answer
+//     is not waited for and a failure is dropped
 const TIMEOUT_MS = 3000;
 
 export function shell(timeoutMs = TIMEOUT_MS) {
@@ -27,4 +30,11 @@ export function shell(timeoutMs = TIMEOUT_MS) {
 export function acceptCopy(sh = shell()) {
   if (!sh) return Promise.resolve(null);
   return sh.call({ op: "copy.accept" }).catch(() => null);
+}
+
+const WINDOW_OPS = { drag: "window.drag", zoom: "window.zoom" };
+
+export function moveWindow(kind, sh = shell()) {
+  if (!sh || !Object.hasOwn(WINDOW_OPS, kind)) return;
+  sh.call({ op: WINDOW_OPS[kind] }).catch(() => null);
 }

@@ -305,7 +305,7 @@ def test_secondary_actions_appear_on_hover_or_focus_by_opacity():
         assert not act_hidden_by_display(code(f)), f
 
 
-# ---- scrolling: only the content column scrolls, so the navigation never moves with an overscroll bounce
+# ---- scrolling: only the page scrolls, so neither the navigation nor the header moves with an overscroll bounce
 
 def rule(css: str, selector: str) -> dict:
     """The declarations of the rules whose selector is exactly `selector`, later ones winning."""
@@ -316,18 +316,57 @@ def rule(css: str, selector: str) -> dict:
     return out
 
 
-def test_only_the_content_column_scrolls():
+def test_only_the_page_scrolls():
     css = code(WEB / "css" / "app.css")
     for root in ("html", "body"):
         assert rule(css, root).get("overflow") == "hidden", root
         assert rule(css, root).get("overscroll-behavior") == "none", root
     assert rule(css, ".app").get("height") == "100vh" and "min-height" not in rule(css, ".app")
-    assert rule(css, ".content").get("overflow-y") == "auto"
+    # the sidebar at the window's left edge, the content column taking the rest (no centring columns)
+    assert rule(css, ".app").get("grid-template-columns") == "184px minmax(0, 1fr)"
     assert rule(css, "nav").get("position") != "sticky"
+    # the content column is a column: the header stays, the page under it is the one element that scrolls
+    content = rule(css, ".content")
+    assert content.get("display") == "flex" and content.get("flex-direction") == "column"
+    assert not {"overflow", "overflow-y"} & set(content), content
+    assert rule(css, "#top").get("flex") == "none" and "overflow-y" not in rule(css, "#top")
+    assert rule(css, "#page").get("overflow-y") == "auto" and rule(css, "#page").get("min-height") == "0"
+    # the readable measure is on what is inside, so the page's scrollbar sits at the window's edge
+    assert "max-width" not in rule(css, "#page")
+    assert rule(css, "#page > *").get("max-width") == "1000px" and rule(css, "#top > *").get("max-width") == "1000px"
     # the page behind a dialog does not scroll: the lock is on the element that scrolls
-    assert rule(css, "body.modal-open .content").get("overflow-y") == "hidden"
-    # nothing scrolls the window itself any more
+    assert rule(css, "body.modal-open #page").get("overflow-y") == "hidden"
+    # nothing scrolls the window itself any more, and navigation scrolls the page back to its top
     assert not [f for f in files(".js") if re.search(r"window\.scrollTo|scrollingElement", code(f))]
+    assert "el.page.scrollTop = 0" in code(WEB / "js" / "app.js")
+
+
+def test_inside_the_app_the_toolbar_band_is_52px():
+    css = code(WEB / "css" / "app.css")
+    assert rule(css, "html.in-app nav").get("padding-top") == "52px"
+    assert rule(css, "html.in-app .top-line").get("min-height") == "52px"
+    assert rule(css, "html.in-app #top").get("padding-top") == "0"
+    assert rule(css, "html.in-app").get("background") == "transparent"
+    assert rule(css, "html.in-app body").get("background") == "transparent"
+    assert rule(css, ".content").get("background") == "var(--bg)"
+    assert "export const BAND = 52;" in code(WEB / "js" / "route.js")
+
+
+def test_text_is_not_selectable_except_what_is_read_or_typed():
+    css = code(WEB / "css" / "app.css")
+    assert rule(css, "body").get("user-select") == "none" and rule(css, "body").get("-webkit-user-select") == "none"
+    for sel in ('input:not([type="radio"]):not([type="checkbox"])', "textarea", ".help p", ".top-lines",
+                ".section-problems", ".dialog-problems"):
+        assert rule(css, sel).get("user-select") == "text", sel
+        assert rule(css, sel).get("cursor") == "text", sel
+    assert "pointer" not in css.replace("pointerdown", "")
+    for sel in ("a", "img", "svg"):
+        assert rule(css, sel).get("-webkit-user-drag") == "none", sel
+
+
+def test_only_shell_js_talks_to_the_mac_app():
+    assert [f.name for f in files(".js") if "window.webkit" in code(f) or "webkit.messageHandlers" in code(f)] == ["shell.js"]
+
 
 # ---- what the server serves
 
@@ -592,9 +631,9 @@ def test_the_mark_clipping_check_catches_planted_rules():
 
 def test_marks_are_never_cut_or_ellipsized():
     # a name may ellipsize (it has a title); a mark, a code and the kind word with 未測 may not (ruling R23)
-    # the one exception is the column that scrolls (and its lock behind a dialog): it cuts nothing, what does not fit
+    # the one exception is the page that scrolls (and its lock behind a dialog): it cuts nothing, what does not fit
     # is reached by scrolling; it may set overflow-y and no other clipping property
-    scroller = {".content", "body.modal-open .content"}
+    scroller = {"#page", "body.modal-open #page"}
     found = clipping_marks((WEB / "css" / "app.css").read_text(encoding="utf-8"))
     assert [s for s in found if s not in scroller] == []
     for sel in scroller:
