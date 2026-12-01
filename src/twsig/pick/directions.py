@@ -8,6 +8,8 @@ below fetch their inputs.
 """
 from __future__ import annotations
 
+import numbers
+import re
 import sqlite3
 from pathlib import Path
 
@@ -26,6 +28,22 @@ BROAD = ("NASDAQCOM", "NASDAQ100")      # broad indices: never a stock's US coun
 NEWS_START = pd.Timestamp(news.FIRST_DAY)
 RATIO_TIEBREAK = 1e-6                    # quiet_strength: weight of ratio_asof
 RANK_WEIGHT = 0.01                       # industry_lift: weight of the ratio_asof percentile rank
+MAX_CARRY_BDAYS = 5                      # a US close is carried at most this many business days
+# integer parameters and their smallest allowed value
+INT_MIN = {"window": 1, "look": 1, "refit": 1, "days": 1, "lag": 1, "min_members": 1, "min_obs": 3}
+
+STOCK_CODE = re.compile(r"^[1-9]\d{3}$")
+# TWSE code-prefix convention, used only for codes the `info` table and `industry_hist` leave without an
+# industry (delisted codes). Names are those `info` already uses: 17 化學生技 -> 化學生技醫療 (info's older
+# combined category; info also has 化學工業 and 生技醫療業, which the prefix cannot tell apart), 27 觀光 ->
+# 觀光事業 (info also has 觀光餐旅). Every other prefix goes to a bucket with no info counterpart: it also
+# holds non-electronics codes (41xx-47xx, 5x-8x), so it is not merged into info's broad 電子工業.
+PREFIX_INDUSTRY = {"11": "水泥工業", "12": "食品工業", "13": "塑膠工業", "14": "紡織纖維", "15": "電機機械",
+                   "16": "電器電纜", "17": "化學生技醫療", "18": "玻璃陶瓷", "19": "造紙工業", "20": "鋼鐵工業",
+                   "21": "橡膠工業", "22": "汽車工業", "25": "建材營造", "26": "航運業", "27": "觀光事業",
+                   "28": "金融保險", "29": "貿易百貨", "99": "其他", "89": "其他"}
+PREFIX_OTHER = "電子（未細分）"
+SOURCES = ("info", "hist", "prefix")
 
 
 def _params(defaults: dict, params: dict | None) -> dict:
@@ -33,7 +51,14 @@ def _params(defaults: dict, params: dict | None) -> dict:
     unknown = set(params) - set(defaults)
     if unknown:
         raise ValueError(f"unknown parameters {sorted(unknown)}; expected {sorted(defaults)}")
-    return {**defaults, **params}
+    out = {**defaults, **params}
+    for k in set(out) & set(INT_MIN):
+        v = out[k]
+        if (isinstance(v, bool) or not isinstance(v, numbers.Real) or not float(v).is_integer()
+                or v < INT_MIN[k]):
+            raise ValueError(f"{k} must be an integer >= {INT_MIN[k]}, got {v!r}")
+        out[k] = int(v)
+    return out
 
 
 def _sessions(P: Panel) -> pd.DatetimeIndex:
@@ -63,22 +88,71 @@ def load_us(db: Path, asof: str | None = None) -> pd.DataFrame:
     return w.astype(float)
 
 
-def load_industry(tw_db: Path) -> pd.Series:
-    """code -> industry from the `info` table of the Taiwan database (blank industries left out).
-
-    This is today's classification (delisted codes carry none), so using it for past days is a mild
-    look-ahead and a survivorship tilt that the research report must state."""
-    con = store.connect_ro(tw_db)
+def _read(db: Path, sql: str) -> list:
+    con = store.connect_ro(db)
     try:
-        rows = con.execute("SELECT code, industry FROM info WHERE industry IS NOT NULL AND industry != '' "
-                           "ORDER BY code").fetchall()
+        return con.execute(sql).fetchall()
     except sqlite3.OperationalError as e:
         if "no such table" not in str(e):
             raise
-        rows = []
+        return []
     finally:
         con.close()
-    return pd.Series(dict(rows), dtype=object, name="industry")
+
+
+def prefix_industry(code: str) -> str | None:
+    """Industry of an ordinary stock code by the TWSE code-prefix convention (None for other codes)."""
+    if not STOCK_CODE.match(str(code)):
+        return None
+    return PREFIX_INDUSTRY.get(str(code)[:2], PREFIX_OTHER)
+
+
+def load_industry(tw_db: Path, hist_db: Path | None = settings.US_DB, codes=None) -> pd.DataFrame:
+    """Industry of every code, with where it came from: columns `industry` and `source`, index = code.
+
+    Order: the `info` table of the Taiwan database (source "info"); else the `industry_hist` table of
+    `hist_db` ("hist"; skipped when the file or table does not exist); else the code-prefix rule
+    ("prefix"). Codes are those of `info` plus `codes` (e.g. `P.codes`); a code no rule covers is left out.
+
+    `info` is today's classification: a mild look-ahead the research report must state. Delisted codes
+    have no `info` industry, so they get one from the other two sources and are never dropped for not
+    surviving."""
+    info = {c: i for c, i in _read(tw_db, "SELECT code, industry FROM info ORDER BY code")}
+    hist = {}
+    if hist_db is not None and Path(hist_db).exists():
+        hist = {c: i for c, i, _ in _read(hist_db, "SELECT code, industry, source FROM industry_hist")}
+    rows = {}
+    for c in sorted(set(info) | set(str(x) for x in (codes if codes is not None else ()))):
+        for src, val in (("info", info.get(c)), ("hist", hist.get(c)), ("prefix", prefix_industry(c))):
+            if isinstance(val, str) and val.strip():
+                rows[c] = (val.strip(), src)
+                break
+    out = pd.DataFrame.from_dict(rows, orient="index", columns=["industry", "source"]).astype(object)
+    out.index.name = "code"
+    return out
+
+
+def industry_coverage(P: Panel, industry, start: str, end: str) -> pd.DataFrame:
+    """Per calendar year in [start, end]: the share of universe stock-days whose industry comes from
+    `info`, `industry_hist`, the prefix rule or nowhere (the shares add up to 1), and their number.
+    `industry` is `load_industry`'s frame (a plain Series counts as source "info")."""
+    if isinstance(industry, pd.Series):
+        industry = pd.DataFrame({"industry": industry, "source": "info"})
+    src = industry["source"].where(industry["industry"].notna()).reindex(P.codes).fillna("none").to_numpy()
+    U = P.univ.loc[(P.univ.index >= start) & (P.univ.index <= end)]
+    years = pd.DatetimeIndex(pd.to_datetime(U.index)).year
+    u = U.to_numpy(bool)
+    rows = {}
+    for y in sorted(set(years)):
+        uy = u[years == y]
+        n = int(uy.sum())
+        shares = {f"share_{k}": (float(uy[:, src == k].sum()) / n if n else np.nan)
+                  for k in SOURCES + ("none",)}
+        rows[int(y)] = {**shares, "stock_days": n}
+    cols = [f"share_{k}" for k in SOURCES + ("none",)] + ["stock_days"]
+    out = pd.DataFrame.from_dict(rows, orient="index", columns=cols)
+    out.index.name = "year"
+    return out
 
 
 # --------------------------------------------------------------------------- us_gap
@@ -91,7 +165,8 @@ def us_candidates(columns) -> list:
 
 def us_aligned(sessions, us: pd.DataFrame) -> pd.DataFrame:
     """For each Taiwan session t, each series' close on the latest US date strictly before t (a missing
-    close carries the series' previous one). The aligned return of t is then close(t) / close(t-1) - 1:
+    close carries the series' previous one, for at most MAX_CARRY_BDAYS business days after its last real
+    close; NaN beyond, so a discontinued series stops producing zero returns). The aligned return of t is then close(t) / close(t-1) - 1:
     the US days between two Taiwan sessions are compounded, none is used twice, and it is 0 when both
     sessions map to the same US date."""
     sessions = pd.DatetimeIndex(pd.to_datetime(sessions))
@@ -100,10 +175,19 @@ def us_aligned(sessions, us: pd.DataFrame) -> pd.DataFrame:
     us = us[~us.index.duplicated(keep="last")].sort_index()
     m = calendar.us_for_tw(sessions, us.index)
     filled = us.ffill().to_numpy(float)
+    day = us.index.values.astype("datetime64[D]")
+    last = pd.DataFrame(np.where(us.notna().to_numpy(), day[:, None], np.datetime64("NaT")),
+                        index=us.index).ffill().to_numpy("datetime64[D]")    # last real close on or before
     pos = us.index.get_indexer(pd.DatetimeIndex(m.values))
     out = np.full((len(sessions), us.shape[1]), np.nan)
     ok = pos >= 0
-    out[ok] = filled[pos[ok]]
+    if ok.any():
+        vals, lst = filled[pos[ok]], last[pos[ok]]
+        here = np.repeat(day[pos[ok]][:, None], us.shape[1], axis=1)
+        known = ~np.isnat(lst)
+        gap = np.zeros(lst.shape, dtype=int)
+        gap[known] = np.busday_count(lst[known], here[known])
+        out[ok] = np.where(known & (gap <= MAX_CARRY_BDAYS), vals, np.nan)
     return pd.DataFrame(out, index=sessions, columns=us.columns)
 
 
@@ -213,7 +297,7 @@ def _rev_at(R: pd.DataFrame, k: np.ndarray, N: int) -> np.ndarray:
     return out
 
 
-def industry_lift(P: Panel, industry: pd.Series, params: dict | None = None) -> pd.DataFrame:
+def industry_lift(P: Panel, industry, params: dict | None = None) -> pd.DataFrame:
     """Industry turning strong together. On day d with k = the latest revenue month public on d, an
     industry's members are its codes in the universe on d with revenue for k, k-12, k-lag and k-lag-12;
     it needs `min_members` of them. YoY(k) = sum over members of revenue(k) / sum of revenue(k-12) - 1;
@@ -221,9 +305,12 @@ def industry_lift(P: Panel, industry: pd.Series, params: dict | None = None) -> 
     percentile rank of ratio_asof within the universe on d (universe stocks with an industry and a
     ratio only).
 
-    `industry` is today's classification (`load_industry`): a known mild look-ahead the research
-    report must state."""
+    `industry`: `load_industry`'s frame (its `industry` column is used) or a code -> industry Series.
+    `info` is today's classification: a known mild look-ahead the research report must state."""
     p = _params(INDUSTRY_LIFT, params)
+    if isinstance(industry, pd.DataFrame):
+        industry = industry["industry"]
+    industry = industry.where(industry.astype(str).str.strip() != "")
     lag, min_members = int(p["lag"]), int(p["min_members"])
     codes = P.codes
     T, N = len(P.dates), len(codes)

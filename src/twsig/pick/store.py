@@ -7,6 +7,9 @@ CREATE TABLE IF NOT EXISTS us_px(date TEXT, ticker TEXT, close REAL, PRIMARY KEY
 CREATE TABLE IF NOT EXISTS macro(date TEXT, series TEXT, value REAL, PRIMARY KEY(date, series)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS tw_idx(date TEXT, name TEXT, close REAL, PRIMARY KEY(date, name)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS done(stage TEXT, key TEXT, n INTEGER, PRIMARY KEY(stage, key)) WITHOUT ROWID;
+-- industry of codes the tw.db `info` table leaves blank (delisted codes), from a source that does not depend
+-- on survival; `source` names where the row came from
+CREATE TABLE IF NOT EXISTS industry_hist(code TEXT PRIMARY KEY, industry TEXT, source TEXT) WITHOUT ROWID;
 """
 
 # same columns as spike/download_news.py

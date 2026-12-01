@@ -54,7 +54,7 @@ def test_load_us_pivots_and_cuts_at_asof(tmp_path):
     assert list(cut.index) == list(pd.to_datetime(["2020-01-02", "2020-01-03"]))
 
 
-def test_load_industry_drops_blank_industries(tmp_path):
+def test_load_industry_fills_blank_industries_by_prefix(tmp_path):
     p = make_db(tmp_path)
     con = sqlite3.connect(p)
     con.executemany("INSERT INTO info VALUES(?,?,?,?,?)", [
@@ -62,8 +62,10 @@ def test_load_industry_drops_blank_industries(tmp_path):
         ("1107", "建台", "twse", "", "2007-10-20"), ("1108", "x", "twse", None, None)])
     con.commit()
     con.close()
-    ind = directions.load_industry(p)
-    assert ind.to_dict() == {"1101": "水泥工業", "2330": "半導體業"}
+    ind = directions.load_industry(p, None)
+    assert ind["industry"].to_dict() == {"1101": "水泥工業", "1107": "水泥工業", "1108": "水泥工業",
+                                         "2330": "半導體業"}
+    assert ind["source"].to_dict() == {"1101": "info", "1107": "prefix", "1108": "prefix", "2330": "info"}
 
 
 # --------------------------------------------------------------------------- us_gap
@@ -392,3 +394,125 @@ def test_industry_lift_no_lookahead(lift):
     def fn(Q):
         return directions.industry_lift(Q, INDUSTRY, {"lag": 3, "min_members": 2})
     assert_no_lookahead(fn, db, ["2014-03-10", "2014-03-11", "2014-04-10", "2014-04-11", "2014-04-23"])
+
+
+# --------------------------------------------------------------------------- fix round 1: industry without survival
+
+def _info(db, rows):
+    con = sqlite3.connect(db)
+    con.executemany("INSERT INTO info VALUES(?,?,?,?,?)", rows)
+    con.commit()
+    con.close()
+
+
+def _hist(path, rows):
+    con = store.connect(path, store.US_SCHEMA)
+    con.executemany("INSERT INTO industry_hist VALUES(?,?,?)", rows)
+    con.commit()
+    con.close()
+
+
+def test_industry_prefix_rule_uses_the_info_names():
+    pr = directions.prefix_industry
+    assert pr("1107") == "水泥工業" and pr("1210") == "食品工業" and pr("1702") == "化學生技醫療"
+    assert pr("2701") == "觀光事業" and pr("2801") == "金融保險" and pr("2601") == "航運業"
+    assert pr("8908") == "其他" and pr("9902") == "其他"
+    assert pr("2399") == "電子（未細分）" and pr("5304") == "電子（未細分）" and pr("4106") == "電子（未細分）"
+    assert pr("0050") is None and pr("91AB") is None
+
+
+def test_load_industry_gives_a_delisted_code_an_industry_from_the_hist_table(tmp_path):
+    db = make_db(tmp_path)
+    _info(db, [("1101", "台泥", "twse", "水泥工業", None), ("1107", "建台", "delisted", None, "2007-10-20"),
+               ("2399", "x", "delisted", "", "2010-01-01")])
+    us = tmp_path / "us.db"
+    _hist(us, [("1107", "其他", "twse_group"), ("1101", "鋼鐵工業", "twse_group")])
+    ind = directions.load_industry(db, us)
+    assert list(ind.columns) == ["industry", "source"]
+    assert ind.loc["1101"].tolist() == ["水泥工業", "info"]          # info wins where present
+    assert ind.loc["1107"].tolist() == ["其他", "hist"]              # the table where info has none
+    assert ind.loc["2399"].tolist() == ["電子（未細分）", "prefix"]   # neither: the code-prefix rule
+
+
+def test_load_industry_falls_back_to_the_prefix_rule(tmp_path):
+    db = make_db(tmp_path)
+    _info(db, [("1101", "台泥", "twse", "水泥工業", None), ("1107", "建台", "delisted", None, "2007-10-20")])
+    old = tmp_path / "old.db"                   # a us.db made before industry_hist existed
+    sqlite3.connect(old).execute("CREATE TABLE us_px(date TEXT, ticker TEXT, close REAL)").connection.close()
+    for hist in (None, tmp_path / "missing.db", old):
+        ind = directions.load_industry(db, hist, codes=["1101", "1107", "2801", "0050"])
+        assert ind.loc["1107"].tolist() == ["水泥工業", "prefix"]
+        assert ind.loc["2801"].tolist() == ["金融保險", "prefix"]   # in the panel, not in info
+        assert ind.loc["1101", "source"] == "info" and "0050" not in ind.index
+
+
+def test_industry_coverage_adds_up_to_one(lift):
+    _, P = lift
+    ind = pd.DataFrame({"industry": ["A", "A", "A", "B"], "source": ["info", "hist", "prefix", "info"]},
+                       index=["1101", "1102", "1103", "2301"])
+    cov = directions.industry_coverage(P, ind, "2014-01-01", "2014-12-31")
+    assert list(cov.index) == [2014]
+    assert list(cov.columns) == ["share_info", "share_hist", "share_prefix", "share_none", "stock_days"]
+    shares = cov[["share_info", "share_hist", "share_prefix", "share_none"]]
+    assert shares.sum(axis=1).tolist() == pytest.approx([1.0])
+    days = int(P.univ.loc["2014-01-01":"2014-12-31"].to_numpy().sum())
+    assert cov.loc[2014, "stock_days"] == days
+    u = P.univ.loc["2014-01-01":"2014-12-31"]
+    assert cov.loc[2014, "share_none"] == pytest.approx(u[["1105", "2302"]].to_numpy().sum() / days)
+    assert cov.loc[2014, "share_info"] == pytest.approx(u[["1101", "2301"]].to_numpy().sum() / days)
+
+
+def _delist_db(tmp_path):
+    """Industry 水泥工業 from info for 1101, 1102, 1105; 1108 is delisted (NULL industry) after 2014-04-01."""
+    gone = I_DATES.index("2014-04-01")
+    px = (bars("1101", I_DATES, [20.0] * 80) + bars("1102", I_DATES, [20.0] * 80)
+          + bars("1105", I_DATES, [20.0] * 80) + bars("1108", I_DATES[:gone + 1], [20.0] * (gone + 1)))
+    rev = (_rev("1101", 100, {(2013, 11): 110, (2014, 2): 130}, span=I_SPAN)
+           + _rev("1102", 200, {(2014, 2): 220}, span=I_SPAN) + _rev("1105", 100, span=I_SPAN)
+           + _rev("1108", 100, {(2014, 2): 150}, span=(2012, 1, 2014, 2)))
+    db = make_db(tmp_path, px=px, rev=rev)
+    _info(db, [("1101", "台泥", "twse", "水泥工業", None), ("1102", "亞泥", "twse", "水泥工業", None),
+               ("1105", "x", "twse", "水泥工業", None), ("1108", "y", "delisted", None, "2014-04-02")])
+    return db
+
+
+def test_a_code_that_delists_later_still_scores_no_lookahead(tmp_path):
+    db = _delist_db(tmp_path)
+
+    def fn(Q):
+        ind = directions.load_industry(db, None, codes=Q.codes)
+        return directions.industry_lift(Q, ind, {"lag": 3, "min_members": 4})
+    full = fn(panel.load_panel(db))
+    # 2014-03-11: members 1101, 1102, 1105, 1108: Feb 600/500-1 = .2, Nov 510/500-1 = .02 -> .18;
+    # ratio ranks: 1105 1.0 -> .25, 1102 1.1 -> .5, 1101 1.18 -> .75, 1108 1.5 -> 1
+    assert full.loc["2014-03-11", "1108"] == pytest.approx(0.18 + 0.01)
+    assert full.loc["2014-03-11", "1105"] == pytest.approx(0.18 + 0.0025)
+    assert full.loc["2014-04-02":, "1108"].isna().all()       # gone: never in the universe again
+    assert_no_lookahead(fn, db, ["2014-03-10", "2014-03-11", "2014-04-01"])
+
+
+# --------------------------------------------------------------------------- fix round 1: hardening
+
+@pytest.mark.parametrize("fn,bad", [
+    ("us_gap", {"window": 0}), ("us_gap", {"look": -1}), ("us_gap", {"refit": 2.5}),
+    ("us_gap", {"min_obs": 2}), ("us_gap", {"window": True}), ("quiet_strength", {"days": 0}),
+    ("industry_lift", {"lag": 0}), ("industry_lift", {"min_members": "5"}),
+])
+def test_params_must_be_positive_integers(gap, fn, bad):
+    us, _, P = gap
+    arg = {"us_gap": us, "quiet_strength": pd.DataFrame(), "industry_lift": pd.Series(dtype=object)}[fn]
+    with pytest.raises(ValueError):
+        getattr(directions, fn)(P, arg, bad)
+    directions.us_gap(P, us, {"window": 250.0, "min_obs": 3})        # an integral float is accepted
+
+
+def test_us_close_is_carried_at_most_five_business_days():
+    days = pd.bdate_range("2020-01-02", "2020-01-17")
+    us = pd.DataFrame({"NASDAQSOX": [100.0] + [np.nan] * (len(days) - 1),     # last real close Thu 01-02
+                       "NASDAQNQUSB10T": 10.0}, index=days)
+    tw = pd.bdate_range("2020-01-03", "2020-01-20")
+    c = directions.us_aligned(tw, us)
+    # Taiwan 01-10 maps to US 01-09, 5 business days after 01-02: still carried; 01-13 maps to 01-10: 6
+    assert c.loc[:"2020-01-10", "NASDAQSOX"].tolist() == [100.0] * 6
+    assert c.loc["2020-01-13":, "NASDAQSOX"].isna().all()
+    assert (c["NASDAQNQUSB10T"] == 10.0).all()
