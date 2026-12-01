@@ -729,6 +729,56 @@ def _serve(home, anchor_path, port: int, web) -> int:
     return 0
 
 
+def _pick_data() -> int:
+    """Download the stock-selection research data (US indices and macro, TPEx index, news), one line per source;
+    a failing source does not stop the later ones."""
+    from .pick import news, settings, sources_tpex_index, sources_us
+    settings.PICK_DIR.mkdir(parents=True, exist_ok=True)
+    steps = (("us", lambda: sources_us.run(settings.US_DB)),
+             ("tpex-index", lambda: sources_tpex_index.run(settings.US_DB)),
+             ("news", lambda: news.update(settings.NEWS_DB, today=_taipei_today())))
+    failed = []
+    for name, fn in steps:
+        try:
+            res = fn()
+        except Exception as e:
+            failed.append(name)
+            logging.getLogger("twsig.pick").exception("pick data: %s failed", name)
+            print(f"pick data: {name}: FAILED ({type(e).__name__})", file=sys.stderr)
+            continue
+        print(f"pick data: {name}: {json.dumps(res, ensure_ascii=False, sort_keys=True, default=str)}")
+        if isinstance(res, dict) and res.get("failed"):
+            failed.append(name)
+    if failed:
+        print(f"pick data: {len(failed)} source(s) failed: {', '.join(failed)}", file=sys.stderr)
+        return 1
+    return 0
+
+
+def _param(text: str):
+    """`k=v` -> (k, int when v is integral, else float); argparse.ArgumentTypeError otherwise."""
+    k, sep, v = text.partition("=")
+    try:
+        if not k or not sep:
+            raise ValueError
+        x = float(v)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"{text!r} is not name=number") from None
+    return k, int(x) if x.is_integer() else x
+
+
+def _pick_develop(direction: str, params: dict, note: str) -> int:
+    """One development run (reads data up to the design end only); one summary line, the run is logged."""
+    from .pick import develop
+    try:
+        summary = develop.run(direction, params, note)
+    except ValueError as e:
+        print(f"pick develop: {' '.join(str(e).split())}; nothing was logged", file=sys.stderr)
+        return 1
+    print(f"develop: {direction} {json.dumps(summary, ensure_ascii=False, sort_keys=True, allow_nan=False)}")
+    return 0
+
+
 def main(argv=None) -> int:
     from . import db                       # standard library only (sqlite3): the --market choices
     p = argparse.ArgumentParser(prog="twsig")
@@ -803,6 +853,13 @@ def main(argv=None) -> int:
     sv.add_argument("--anchor", required=True)
     sv.add_argument("--port", type=int, default=0, help="the port (default 0: the system picks one)")
     sv.add_argument("--web", help="the folder of the app's pages, served as static files")
+    pk = sub.add_parser("pick", help="the stock-selection research (docs/指令說明.md)")
+    psub = pk.add_subparsers(dest="pick_cmd", required=True)
+    psub.add_parser("data", help="download the US, TPEx-index and news data into data/pick")
+    pd_ = psub.add_parser("develop", help="one direction on the development data (up to 2018-12-31), logged")
+    pd_.add_argument("direction", choices=("us_gap", "quiet_strength", "industry_lift"))
+    pd_.add_argument("--param", action="append", default=[], type=_param, metavar="K=V")
+    pd_.add_argument("--note", required=True)
     args = p.parse_args(argv)
     if args.cmd == "anchor" and (args.count is None) != (args.hash is None):
         p.error("anchor check: --count and --hash go together")
@@ -824,6 +881,10 @@ def main(argv=None) -> int:
         return _desk(_rules_page)
     if args.cmd == "log":
         return _desk(lambda: _log_restart(args.home, args.anchor))
+    if args.cmd == "pick":
+        if args.pick_cmd == "data":
+            return _pick_data()
+        return _pick_develop(args.direction, dict(args.param), args.note)
     if args.cmd == "serve":
         return _serve(args.home, args.anchor, args.port, args.web)
 

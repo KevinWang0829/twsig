@@ -8,6 +8,9 @@ TRIALS = PICK_DIR / "trials.jsonl"
 
 DESIGN = config.DESIGN
 NEWS_DESIGN = ("2013-07-01", "2018-12-31")
+# us_gap: the US sector indices start in 2011 and the stock-to-series mapping needs 200 observations, so
+# the first usable list days are in 2012.
+US_DESIGN = ("2012-01-01", "2018-12-31")
 HOLDOUT_START = "2019-01-01"
 HOLDOUT_END = "2026-11-20"  # same cut-off as config.HOLDOUT[1]
 
