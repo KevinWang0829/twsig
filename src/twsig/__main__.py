@@ -804,6 +804,22 @@ def _timing_develop(direction: str, params: dict, note: str) -> int:
     return 0
 
 
+def _timing_rebuy_develop(params: dict, note: str, bugfix) -> int:
+    """One buy-back development run (data up to the design end only); the selected threshold and each
+    threshold's result, the run is logged."""
+    from .timing import rebuy_develop
+    try:
+        res = rebuy_develop.run(params, note, bugfix)
+    except ValueError as e:
+        print(f"timing rebuy: {' '.join(str(e).split())}", file=sys.stderr)
+        return 1
+    sel = res["selected"]
+    print(f"rebuy: selected {sel['threshold']} dd_ok={sel['dd_ok']} c1={res['c1']}")
+    for thr, r in res["per_threshold"].items():
+        print(f"  {thr} d_mean={r['d_mean']} d_t={r['d_t']} D_a={r['D_a']} D_b={r['D_b']}")
+    return 0
+
+
 def main(argv=None) -> int:
     from . import db                       # standard library only (sqlite3): the --market choices
     p = argparse.ArgumentParser(prog="twsig")
@@ -891,6 +907,12 @@ def main(argv=None) -> int:
     td.add_argument("direction", choices=("rev_hold", "panic", "gate", "us_night", "core", "rel_break", "confirm"))
     td.add_argument("--param", action="append", default=[], type=_param_any, metavar="K=V")
     td.add_argument("--note", required=True)
+    tr = tsub.add_parser("rebuy", help="the buy-back timing research (docs/指令說明.md)")
+    trsub = tr.add_subparsers(dest="rebuy_cmd", required=True)
+    trd = trsub.add_parser("develop", help="one buy-back trial on the development data (up to 2018-12-31), logged")
+    trd.add_argument("--param", action="append", default=[], type=_param_any, metavar="K=V")
+    trd.add_argument("--note", required=True)
+    trd.add_argument("--bugfix")
     args = p.parse_args(argv)
     if args.cmd == "anchor" and (args.count is None) != (args.hash is None):
         p.error("anchor check: --count and --hash go together")
@@ -916,6 +938,8 @@ def main(argv=None) -> int:
         if args.pick_cmd == "data":
             return _pick_data()
         return _pick_develop(args.direction, dict(args.param), args.note)
+    if args.cmd == "timing" and args.timing_cmd == "rebuy":
+        return _timing_rebuy_develop(dict(args.param), args.note, args.bugfix)
     if args.cmd == "timing":
         return _timing_develop(args.direction, dict(args.param), args.note)
     if args.cmd == "serve":
