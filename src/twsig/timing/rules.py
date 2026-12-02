@@ -1,4 +1,4 @@
-"""The four stock-level timing directions, each a `trades.Rule` against the 60-day-mean exit.
+"""The stock-level timing directions, each a `trades.Rule` against the 60-day-mean exit.
 
 Every flag on a session uses only what is known when it acts: closes and revenue public up to that
 session (an exit flag acts at the next open), US closes dated strictly before it (`state`,
@@ -23,9 +23,11 @@ REV_HOLD = {"ratio": 1.0, "floor": 0.25}
 PANIC = {"mode": "hold", "level": 30.0, "floor": 0.25, "fast": 20}
 GATE = {"vix": 30.0, "rate": "none"}
 US_NIGHT = {"move": 0.02, "window": 250, "refit": 20, "min_obs": 200}
+REL_BREAK = {"days": 60, "floor": 0.25}
+CONFIRM = {"days": 3}
 
 CHOICES = {"mode": ("hold", "early"), "rate": state.RATE_STATES, "freq": ("daily", "monthly")}
-INT_MIN = {"fast": 1, "window": 1, "refit": 1, "min_obs": 3}
+INT_MIN = {"days": 1, "fast": 1, "window": 1, "refit": 1, "min_obs": 3}
 POSITIVE = ("ratio", "level", "move")       # real parameters that must be > 0
 
 
@@ -124,3 +126,32 @@ def us_night(P: Panel, us: pd.DataFrame, params: dict | None = None) -> Rule:
             wait_buy[1:] = x <= -p["move"]
             wait_sell[1:] = x >= p["move"]
     return Rule(exit=base_rule(P).exit, wait_buy=wait_buy, wait_sell=wait_sell)
+
+
+def rel_break(P: Panel, index: pd.Series, params: dict | None = None) -> Rule:
+    """A close below the 60-day mean sells only when the stock also fell against the market: its price
+    relative to `index` (adjusted close over the index, the index carried forward) is below that ratio's
+    `days`-session mean. Fewer than `days` values: no sale. `floor` as in `Rule`."""
+    p = parse(REL_BREAK, params)
+    ix = pd.Series(index, dtype=float).reindex(P.dates).ffill().to_numpy()
+    rel = P.adj.div(pd.Series(ix, index=P.adj.index), axis=0)
+    mean = rel.rolling(p["days"], min_periods=p["days"]).mean()
+    with np.errstate(invalid="ignore"):
+        weak = (rel < mean).to_numpy(bool)
+    return Rule(exit=base_rule(P).exit & weak, floor=p["floor"])
+
+
+def parse_confirm(params: dict | None) -> dict:
+    p = parse(CONFIRM, params)
+    if p["days"] < 2:
+        raise ValueError(f"days must be >= 2 (1 is the base rule), got {p['days']!r}")
+    return p
+
+
+def confirm(P: Panel, params: dict | None = None) -> Rule:
+    """Sell only after `days` sessions in a row (the session itself included) closed below the 60-day
+    mean; one close back at or above it, or without a mean, starts the count again."""
+    p = parse_confirm(params)
+    below = pd.DataFrame(base_rule(P).exit.astype(float), index=P.adj.index, columns=P.adj.columns)
+    run = below.rolling(p["days"], min_periods=p["days"]).sum()
+    return Rule(exit=(run == p["days"]).to_numpy(bool))

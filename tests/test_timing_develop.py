@@ -63,7 +63,7 @@ def world(tmp_path, monkeypatch):
     monkeypatch.setattr(panel, "load_index", load_index)
     monkeypatch.setattr(directions, "load_us", load_us)
     monkeypatch.setattr(state, "load_macro", load_macro)
-    for name in ("rev_hold", "panic", "gate", "us_night"):
+    for name in ("rev_hold", "panic", "gate", "us_night", "rel_break", "confirm"):
         monkeypatch.setattr(rules, name, fake_rule(name))
     monkeypatch.setattr(trades, "compare", compare)
     monkeypatch.setattr(trades, "summary", lambda df, sample: dict(SUMMARY))
@@ -78,7 +78,7 @@ def _log():
 def test_develop_never_loads_past_the_design_end(world):
     for direction in develop.DIRECTIONS:
         develop.run(direction, {}, "x")
-    assert world["panel"] == [LAST] * 4 and world["index"] == [LAST] * 5     # core needs only the index
+    assert world["panel"] == [LAST] * 6 and world["index"] == [LAST] * 7     # core needs only the index
     assert world["us"] == [LAST]                                              # only us_night reads US closes
     assert world["macro"] == [LAST] * 3                                       # panic, gate, core
     (_, us_args, _), = [r for r in world["rule"] if r[0] == "us_night"]
@@ -88,6 +88,23 @@ def test_develop_never_loads_past_the_design_end(world):
     tr, cmacro, _, _ = world["core"][0]
     assert tr.index.max() == pd.Timestamp("2018-06-01") and tr.notna().all()   # NaN dropped, nothing after the cut
     assert cmacro.index.max() <= pd.Timestamp(LAST)
+
+
+def test_develop_runs_the_two_new_directions(world):
+    develop.run("rel_break", {"days": 20}, "a")
+    develop.run("confirm", {}, "b")
+    assert [c[1] for c in world["compare"]] == [{"design": settings.DESIGN}] * 2
+    (_, (ix,), rp), = [r for r in world["rule"] if r[0] == "rel_break"]
+    assert ix.index.max() <= pd.Timestamp(LAST) and len(ix) == 2          # the cut index, nothing after 2018-12-31
+    assert rp == {"days": 20, "floor": 0.25}
+    (_, _, cp), = [r for r in world["rule"] if r[0] == "confirm"]
+    assert cp == {"days": 3}
+    rows = _log()
+    assert [r["direction"] for r in rows] == ["rel_break", "confirm"]
+    assert all(r["sample"] == ["2007-01-01", "2018-12-31"] for r in rows)
+    with pytest.raises(ValueError):
+        develop.run("confirm", {"days": 1}, "c")
+    assert len(_log()) == 2 and len(world["panel"]) == 2                  # refused before anything was loaded
 
 
 def test_samples_and_params_per_direction(world):

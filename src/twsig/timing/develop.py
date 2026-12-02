@@ -14,10 +14,11 @@ from twsig.pick import settings as pick_settings
 from twsig.taipei import TAIPEI
 from twsig.timing import core, rules, settings, state, trades
 
-DIRECTIONS = ("rev_hold", "panic", "gate", "us_night", "core")
+DIRECTIONS = ("rev_hold", "panic", "gate", "us_night", "core", "rel_break", "confirm")
 
 _DEFAULTS = {"rev_hold": rules.REV_HOLD, "panic": rules.PANIC, "gate": rules.GATE,
-             "us_night": rules.US_NIGHT, "core": core.CORE}
+             "us_night": rules.US_NIGHT, "core": core.CORE, "rel_break": rules.REL_BREAK,
+             "confirm": rules.CONFIRM}
 
 
 def _plain(x):
@@ -63,7 +64,12 @@ def run(direction: str, params: dict, note: str) -> dict:
     logged then."""
     if direction not in DIRECTIONS:
         raise KeyError(direction)
-    params = core._params(params) if direction == "core" else rules.parse(_DEFAULTS[direction], params)
+    if direction == "core":
+        params = core._params(params)
+    elif direction == "confirm":
+        params = rules.parse_confirm(params)
+    else:
+        params = rules.parse(_DEFAULTS[direction], params)
     _check_cap(direction)
     end = settings.DESIGN[1]
     sample = settings.US_DESIGN if direction == "us_night" else settings.DESIGN
@@ -79,6 +85,10 @@ def run(direction: str, params: dict, note: str) -> dict:
             rule = rules.panic(P, _macro(end), params)
         elif direction == "gate":
             rule = rules.gate(P, _macro(end), params)
+        elif direction == "rel_break":
+            rule = rules.rel_break(P, index, params)
+        elif direction == "confirm":
+            rule = rules.confirm(P, params)
         else:
             us = directions.load_us(pick_settings.US_DB, asof=end)
             rule = rules.us_night(P, us[us.index <= end], params)

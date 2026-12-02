@@ -263,3 +263,96 @@ def test_unknown_parameter_is_refused(P, UP):
     rules.panic(P, macro, {"fast": 20.0, "mode": "early"})
     # core: vix = 0 with a rate state is allowed, and `back` need not be below it
     core.run(tr, macro.assign(DFF=1.0), {"vix": 0, "rate": "hiking", "back": 20.0}, {"all": (DATES[0], DATES[-1])})
+
+
+# --- rel_break -------------------------------------------------------------------------------
+
+def _index(values, dates=DATES):
+    return pd.Series(np.asarray(values, float), index=list(dates))
+
+
+def test_rel_break_sells_only_when_the_stock_also_fell_against_the_market(P):
+    base = trades.base_rule(P).exit
+    flat = rules.rel_break(P, _index(np.ones(N)), {"days": 3})
+    assert flat.exit.shape == P.adj.shape and flat.floor == 0.25
+    # 1101: closes 10 then 9 from day 60; the relative price is below its 3-day mean on days 60 and 61 only
+    assert (flat.exit[:, 0] == _rows(60, 61)).all()
+    assert not flat.exit[:, 1].any() and (flat.exit <= base).all()
+    assert rules.rel_break(P, _index(np.ones(N)), {"days": 3, "floor": 0.1}).floor == 0.1
+    # the mean needs `days` values: with 80, the first session with one is day 79
+    long = rules.rel_break(P, _index(np.ones(N)), {"days": 80})
+    assert (long.exit[:, 0] == (I >= 79)).all()
+    # days 1: the relative price is never below its own value
+    assert not rules.rel_break(P, _index(np.ones(N)), {"days": 1}).exit.any()
+
+
+def test_rel_break_holds_when_the_market_falls_too(P):
+    market = np.where(I < 60, 2.0, 1.0)                    # the index halves on the day the stock falls 10%
+    got = rules.rel_break(P, _index(market), {"days": 3})
+    assert trades.base_rule(P).exit[:, 0].any() and not got.exit.any()
+
+
+def test_rel_break_carries_the_index_forward_and_never_fires_on_nan(P):
+    full = _index(np.where(I < 60, 1.0, 2.0))
+    sparse = full[(I == 0) | (I == 60)]                    # nothing between, nothing after
+    a = rules.rel_break(P, full, {"days": 3}).exit
+    b = rules.rel_break(P, sparse, {"days": 3}).exit
+    assert (a == b).all()
+    assert not rules.rel_break(P, _index(np.full(N, np.nan)), {"days": 3}).exit.any()
+    assert not rules.rel_break(P, pd.Series(dtype=float), {"days": 3}).exit.any()
+
+
+def test_rel_break_rejects_bad_parameters(P):
+    for bad in ({"days": 0}, {"days": 2.5}, {"days": True}, {"floor": 1.0}, {"nope": 1}):
+        with pytest.raises(ValueError):
+            rules.rel_break(P, _index(np.ones(N)), bad)
+
+
+def test_rel_break_has_no_lookahead(db):
+    ix = _index(100.0 + (I * 7 % 11))
+
+    def fn(Q):
+        cut = ix[ix.index <= Q.dates[-1]]
+        return _frame(rules.rel_break(Q, cut, {"days": 5}).exit, Q)
+    assert_no_lookahead(fn, db, [DATES[59], DATES[60], DATES[61], DATES[70], DATES[90]])
+
+
+# --- confirm ---------------------------------------------------------------------------------
+
+CN = 70
+CDATES = bdays("2015-10-01", CN)
+BOUNCE = [10.0] * 60 + [9.0, 9.0, 20.0, 9.0, 9.0, 9.0, 9.0, 9.0, 9.0, 9.0]   # below on 60, 61, 63..69
+
+
+@pytest.fixture(scope="module")
+def CP(tmp_path_factory):
+    return load_panel(make_db(tmp_path_factory.mktemp("confirm"), px=bars("1101", CDATES, BOUNCE)))
+
+
+def test_confirm_resets_when_the_close_gets_back_above(CP):
+    below = np.isin(np.arange(CN), [60, 61] + list(range(63, 70)))
+    assert (trades.base_rule(CP).exit[:, 0] == below).all()         # the premise: day 62 is back above
+    three = rules.confirm(CP, {"days": 3})
+    assert three.exit.shape == CP.adj.shape and three.floor is None
+    assert (three.exit[:, 0] == (np.arange(CN) >= 65)).all()        # 63, 64, 65 is the first run of three
+    two = rules.confirm(CP, {"days": 2})
+    assert (two.exit[:, 0] == np.isin(np.arange(CN), [61] + list(range(64, 70)))).all()
+    assert (rules.confirm(CP).exit == three.exit).all()             # the default is 3
+    seven = rules.confirm(CP, {"days": 7})                          # 63..69 is a run of seven
+    assert (seven.exit[:, 0] == (np.arange(CN) == 69)).all()
+    assert not rules.confirm(CP, {"days": 8}).exit.any()
+
+
+def test_confirm_refuses_one_day(CP):
+    for bad in ({"days": 1}, {"days": 0}, {"days": 2.5}, {"days": True}, {"x": 3}):
+        with pytest.raises(ValueError):
+            rules.confirm(CP, bad)
+    with pytest.raises(ValueError):
+        rules.parse_confirm({"days": 1})
+
+
+def test_confirm_has_no_lookahead(db):
+    def fn(Q):
+        both = np.hstack([rules.confirm(Q).exit, rules.confirm(Q, {"days": 2}).exit])
+        return pd.DataFrame(both, index=Q.dates, columns=list(Q.codes) + [c + "c" for c in Q.codes])
+    assert_no_lookahead(fn, db, [DATES[59], DATES[60], DATES[61], DATES[62], DATES[80]])

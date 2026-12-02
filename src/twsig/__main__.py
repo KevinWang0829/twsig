@@ -888,7 +888,7 @@ def main(argv=None) -> int:
     tm = sub.add_parser("timing", help="the buy/sell timing research (docs/指令說明.md)")
     tsub = tm.add_subparsers(dest="timing_cmd", required=True)
     td = tsub.add_parser("develop", help="one direction on the development data (up to 2018-12-31), logged")
-    td.add_argument("direction", choices=("rev_hold", "panic", "gate", "us_night", "core"))
+    td.add_argument("direction", choices=("rev_hold", "panic", "gate", "us_night", "core", "rel_break", "confirm"))
     td.add_argument("--param", action="append", default=[], type=_param_any, metavar="K=V")
     td.add_argument("--note", required=True)
     args = p.parse_args(argv)
