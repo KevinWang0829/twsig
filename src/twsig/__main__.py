@@ -779,6 +779,31 @@ def _pick_develop(direction: str, params: dict, note: str) -> int:
     return 0
 
 
+def _param_any(text: str):
+    """`k=v` -> (k, int, float or the string itself); argparse.ArgumentTypeError without an `=`."""
+    k, sep, v = text.partition("=")
+    if not k or not sep:
+        raise argparse.ArgumentTypeError(f"{text!r} is not name=value")
+    for kind in (int, float):
+        try:
+            return k, kind(v)
+        except ValueError:
+            pass
+    return k, v
+
+
+def _timing_develop(direction: str, params: dict, note: str) -> int:
+    """One timing development run (data up to the design end only); one summary line, the run is logged."""
+    from .timing import develop
+    try:
+        summary = develop.run(direction, params, note)
+    except (ValueError, RuntimeError, KeyError) as e:
+        print(f"timing develop: {' '.join(str(e).split())}", file=sys.stderr)
+        return 1
+    print(f"develop: {direction} {json.dumps(summary, ensure_ascii=False, sort_keys=True, allow_nan=False)}")
+    return 0
+
+
 def main(argv=None) -> int:
     from . import db                       # standard library only (sqlite3): the --market choices
     p = argparse.ArgumentParser(prog="twsig")
@@ -860,6 +885,12 @@ def main(argv=None) -> int:
     pd_.add_argument("direction", choices=("us_gap", "quiet_strength", "industry_lift"))
     pd_.add_argument("--param", action="append", default=[], type=_param, metavar="K=V")
     pd_.add_argument("--note", required=True)
+    tm = sub.add_parser("timing", help="the buy/sell timing research (docs/指令說明.md)")
+    tsub = tm.add_subparsers(dest="timing_cmd", required=True)
+    td = tsub.add_parser("develop", help="one direction on the development data (up to 2018-12-31), logged")
+    td.add_argument("direction", choices=("rev_hold", "panic", "gate", "us_night", "core"))
+    td.add_argument("--param", action="append", default=[], type=_param_any, metavar="K=V")
+    td.add_argument("--note", required=True)
     args = p.parse_args(argv)
     if args.cmd == "anchor" and (args.count is None) != (args.hash is None):
         p.error("anchor check: --count and --hash go together")
@@ -885,6 +916,8 @@ def main(argv=None) -> int:
         if args.pick_cmd == "data":
             return _pick_data()
         return _pick_develop(args.direction, dict(args.param), args.note)
+    if args.cmd == "timing":
+        return _timing_develop(args.direction, dict(args.param), args.note)
     if args.cmd == "serve":
         return _serve(args.home, args.anchor, args.port, args.web)
 
