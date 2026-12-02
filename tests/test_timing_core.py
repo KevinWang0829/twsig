@@ -54,10 +54,16 @@ def test_core_daily_leaves_at_vix_and_returns_only_below_back():
     assert h["cagr"] == pytest.approx((1.01 ** 29) ** (1 / _years(TD[0], TD[-1])) - 1, rel=1e-12)
     assert (h["mdd"], h["switches"]) == (0.0, 0)
     assert res["all"]["trend"] == h
-    # a period starting while out: 1.0 with no entry cost, the buy-back on session 21
+    # a period starting while out: 1.0 on the close before it (session 14, out), the buy-back on 21
     late = res["late"]["rule"]
-    assert late["cagr"] == pytest.approx((1.01 ** 8 * BUY) ** (1 / _years(TD[15], TD[-1])) - 1, rel=1e-12)
+    assert late["cagr"] == pytest.approx((1.01 ** 8 * BUY) ** (1 / _years(TD[14], TD[-1])) - 1, rel=1e-12)
     assert (late["mdd"], late["switches"]) == (pytest.approx(-FEE, rel=1e-9), 1)
+    # a switch on a period's first date is charged inside it, with that day's return (still held)
+    first = core.run(TR, macro, {}, {"p": (TD[11], TD[-1])})["p"]["rule"]
+    assert first["switches"] == 2
+    assert first["cagr"] == pytest.approx((1.01 ** 9 * SELL * BUY) ** (1 / _years(TD[10], TD[-1])) - 1,
+                                          rel=1e-12)
+    assert first["mdd"] == pytest.approx(-FEE, rel=1e-9)     # the sale still leaves a new high (1.01 x SELL)
     # back = 26: VIX 25 is low enough to buy back on session 12
     assert (core.positions(TR, macro, {"back": 26.0})["rule"].to_numpy() == (np.arange(30) == 11)).all()
 
@@ -90,6 +96,17 @@ def test_core_daily_rate_state():
     out = core.positions(tr, macro, {"rate": "cutting"})["rule"].to_numpy()
     assert (out == cutting).all()                     # VIX 15 is always below `back`
     assert not core.positions(tr, macro, {"rate": "hiking"})["rule"].any()
+    # vix = 0: VIX unused (50 everywhere) and `back` unused; out exactly while cutting
+    loud = macro.assign(VIXCLS=50.0)
+    for back in (20.0, 0.0, 99.0):
+        got = core.positions(tr, loud, {"vix": 0, "back": back, "rate": "cutting"})["rule"].to_numpy()
+        assert (got == cutting).all()
+    # monthly rate-only: a month is out when the previous month's last session is cutting
+    month = pd.Series(pd.to_datetime(tr.index)).dt.to_period("M").to_numpy()
+    last_cut = pd.Series(cutting, index=month).groupby(level=0).last()
+    want = np.array([bool(last_cut.get(m - 1, False)) for m in month])
+    got = core.positions(tr, loud, {"freq": "monthly", "vix": 0, "rate": "cutting"})["rule"].to_numpy()
+    assert (got == want).all() and want.any() and not want.all()
 
 
 # --- monthly ---------------------------------------------------------------------------------
@@ -125,6 +142,12 @@ def test_core_month_state_reads_only_the_previous_month():
     assert r["switches"] == 2
     assert r["cagr"] == pytest.approx((1.01 ** (89 - n_out) * SELL * BUY) ** (1 / _years(MD[0], MD[-1])) - 1,
                                       rel=1e-12)
+    # a period starting on the first February session carries that day's return and the sale
+    fi = int(np.argmax(MONTH == "2017-02"))
+    rf = core.run(MTR, _spikes("2017-01-30"), p, {"feb": (MD[fi], MD[-1])})["feb"]["rule"]
+    assert rf["switches"] == 2                         # returns on session fi and after the March buy-back
+    assert rf["cagr"] == pytest.approx((1.01 ** (90 - fi - n_out) * SELL * BUY)
+                                       ** (1 / _years(MD[fi - 1], MD[-1])) - 1, rel=1e-12)
     # monthly ignores `back`
     assert (core.positions(MTR, _spikes("2017-01-30"), {**p, "back": 29.0})["rule"].to_numpy() == out).all()
 
@@ -154,13 +177,13 @@ def test_core_trend_matches_trend_state_switches():
     assert (pos["trend"].to_numpy() == want).all() and want.any()
     i0, i1 = 230, n - 1
     res = core.run(tr, macro, {}, {"p": (days[i0], days[i1])})["p"]
-    v, dd, k = _sim(vals, want, i0, i1)
-    assert res["trend"]["switches"] == k == int((want[i0 + 1:i1 + 1] != want[i0:i1]).sum()) and k >= 2
-    assert res["trend"]["cagr"] == pytest.approx(v ** (1 / _years(days[i0], days[i1])) - 1, rel=1e-12)
+    v, dd, k = _sim(vals, want, i0 - 1, i1)            # from the close before the period's first date
+    assert res["trend"]["switches"] == k == int((want[i0:i1 + 1] != want[i0 - 1:i1]).sum()) and k >= 2
+    assert res["trend"]["cagr"] == pytest.approx(v ** (1 / _years(days[i0 - 1], days[i1])) - 1, rel=1e-12)
     assert res["trend"]["mdd"] == pytest.approx(dd, rel=1e-12)
-    hv, hdd, _ = _sim(vals, np.zeros(n, bool), i0, i1)
+    hv, hdd, _ = _sim(vals, np.zeros(n, bool), i0 - 1, i1)
     assert res["hold"]["mdd"] == pytest.approx(hdd, rel=1e-12) and hdd < -0.2
-    assert res["hold"]["cagr"] == pytest.approx(hv ** (1 / _years(days[i0], days[i1])) - 1, rel=1e-12)
+    assert res["hold"]["cagr"] == pytest.approx(hv ** (1 / _years(days[i0 - 1], days[i1])) - 1, rel=1e-12)
     assert res["hold"]["switches"] == 0
 
 

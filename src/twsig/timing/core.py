@@ -22,9 +22,11 @@ SELL, BUY = 1 - FEE - TAX_ETF, 1 - FEE
 
 def _params(params: dict | None) -> dict:
     p = parse(CORE, params)
-    if not p["vix"] > 0:
-        raise ValueError(f"vix must be > 0, got {p['vix']!r}")
-    if not p["back"] < p["vix"]:
+    if p["vix"] == 0 and p["rate"] == "none":
+        raise ValueError("core needs vix > 0 or a rate state other than 'none'")
+    if p["back"] < 0:
+        raise ValueError(f"back must be >= 0, got {p['back']!r}")
+    if p["vix"] > 0 and not p["back"] < p["vix"]:
         raise ValueError(f"back must be below vix, got back={p['back']!r}, vix={p['vix']!r}")
     return p
 
@@ -38,26 +40,28 @@ def _clean(tr: pd.Series) -> pd.Series:
 
 def _daily(sessions: pd.DatetimeIndex, macro: pd.DataFrame, p: dict) -> np.ndarray:
     """Holding: leave when VIX >= vix (or the rate state is `rate`). Out: come back only when
-    VIX <= back and the rate state is not `rate`. Starts holding on the first session."""
+    VIX <= back and the rate state is not `rate`. vix = 0 leaves VIX (and `back`) unused. Starts
+    holding on the first session."""
     v = state.vix(sessions, macro).to_numpy(float)
     if p["rate"] == "none":
         rated = np.zeros(len(sessions), bool)
     else:
         rated = state.rate(sessions, macro).to_numpy() == p["rate"]
+    use_vix = p["vix"] > 0
     out = np.zeros(len(sessions), bool)
     cash = False
     for t in range(len(sessions)):
         if cash:
-            cash = not (v[t] <= p["back"] and not rated[t])
+            cash = not ((not use_vix or v[t] <= p["back"]) and not rated[t])
         else:
-            cash = bool(v[t] >= p["vix"] or rated[t])
+            cash = bool((use_vix and v[t] >= p["vix"]) or rated[t])
         out[t] = cash
     return out
 
 
 def _monthly(sessions: pd.DatetimeIndex, macro: pd.DataFrame, p: dict) -> np.ndarray:
     """A whole month is out when `state.bad` holds on the previous month's last session (False when
-    that month has no session); the change trades at the month's first close."""
+    that month has no session; vix = 0 leaves VIX unused); the change trades at the month's first close."""
     bad = state.bad(sessions, macro, p["vix"], p["rate"]).to_numpy(bool)
     month = np.asarray(sessions.year * 12 + sessions.month - 1)
     last = pd.Series(bad, index=month).groupby(level=0).last().astype(float)
@@ -77,7 +81,7 @@ def positions(tr: pd.Series, macro: pd.DataFrame, params: dict | None = None) ->
 
 def _measure(values: np.ndarray, out: np.ndarray, days: pd.DatetimeIndex, i0: int, i1: int) -> dict:
     """Value from 1.0 on index i0 (in the state of i0, no entry cost) to i1: a session's return counts
-    when the previous close held; a change costs SELL or BUY at its close."""
+    when the previous close held; a change costs SELL or BUY at its close. cagr spans i0's date to i1's."""
     before, after = out[i0:i1], out[i0 + 1:i1 + 1]
     growth = np.where(before, 1.0, values[i0 + 1:i1 + 1] / values[i0:i1])
     cost = np.where(after != before, np.where(after, SELL, BUY), 1.0)
@@ -91,7 +95,9 @@ def _measure(values: np.ndarray, out: np.ndarray, days: pd.DatetimeIndex, i0: in
 def run(tr: pd.Series, macro: pd.DataFrame, params: dict | None, periods: dict) -> dict:
     """{period: {way: {"cagr", "mdd", "switches"}}} for way in WAYS. `tr` is the total-return index
     keyed by date, ascending (the caller cuts it; nothing after its last date is read); `periods` is
-    {name: (start, end)}, each measured from its first index date."""
+    {name: (start, end)}. A period starts at 1.0 on the close before its first index date, in that
+    close's state, so a change on its first date (cost and the day's return) falls inside it; a period
+    starting on the series' first date starts there, holding that date's state with no entry cost."""
     pos = positions(tr, macro, params)
     tr = _clean(tr)
     days = pd.DatetimeIndex(pd.to_datetime(tr.index))
@@ -101,8 +107,8 @@ def run(tr: pd.Series, macro: pd.DataFrame, params: dict | None, periods: dict) 
         idx = np.flatnonzero((days >= pd.Timestamp(start)) & (days <= pd.Timestamp(end)))
         if not len(idx):
             raise ValueError(f"period {name!r} ({start}..{end}) has no index dates")
-        result[name] = {w: _measure(values, pos[w].to_numpy(bool), days, int(idx[0]), int(idx[-1]))
-                        for w in WAYS}
+        i0 = max(int(idx[0]) - 1, 0)
+        result[name] = {w: _measure(values, pos[w].to_numpy(bool), days, i0, int(idx[-1])) for w in WAYS}
     return result
 
 

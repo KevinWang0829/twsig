@@ -254,9 +254,12 @@ def test_unknown_parameter_is_refused(P, UP):
            ("gate", {"rate": "up"}), ("gate", {"vix": -5}), ("gate", {"vix": 0}),
            ("us_night", {"move": 0}), ("us_night", {"min_obs": 2}), ("us_night", {"refit": True}),
            ("core", {"freq": "weekly"}), ("core", {"back": 30.0}), ("core", {"back": 35.0}),
-           ("core", {"vix": 0, "back": -1.0}), ("core", {"rate": None})]
+           ("core", {"vix": 0, "back": -1.0}), ("core", {"rate": None}), ("core", {"vix": 0}),
+           ("core", {"back": -1.0}), ("core", {"vix": 0, "rate": "hiking", "back": -1.0})]
     for name, p in bad:
         with pytest.raises(ValueError):
             calls[name](p)
     # integers given as whole floats are accepted
     rules.panic(P, macro, {"fast": 20.0, "mode": "early"})
+    # core: vix = 0 with a rate state is allowed, and `back` need not be below it
+    core.run(tr, macro.assign(DFF=1.0), {"vix": 0, "rate": "hiking", "back": 20.0}, {"all": (DATES[0], DATES[-1])})
