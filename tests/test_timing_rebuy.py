@@ -261,3 +261,65 @@ def test_simulate_checks_the_trigger_length(tmp_path):
     P = panel(tmp_path, _declining_closes())
     with pytest.raises(ValueError):
         sim(P, np.zeros(N - 1, bool))
+
+
+# --- fix round 1 ------------------------------------------------------------------------------
+
+def test_overlapping_trades_selling_on_one_day_give_one_event(tmp_path):
+    # a steady rise from day 121 gives signals on 119 and 240 (121 sessions apart); both trades
+    # are held at the first close below the mean (day 260) and sell on the open of 261
+    n = 520
+    closes = [100.0] * 121 + [100.0 + 0.2 * k for k in range(1, 140)] + [120.0]
+    closes += [120.0 - 0.02 * k for k in range(1, n - 260)]
+    P = panel(tmp_path, closes)
+    sig = rebuy.swing.signals(P).values[:, 0]
+    assert list(np.flatnonzero(sig)) == [SIG, 240]
+    evs = rebuy.events(P, SAMPLES)
+    assert len(evs) == 1
+    assert (evs[0].t, evs[0].e, evs[0].s) == (SIG, E0, 261)
+
+
+def test_index_gap_raises(tmp_path):
+    P = panel(tmp_path, _rebound_closes())
+    evs = rebuy.events(P, SAMPLES)
+    gap = flat_index(P)
+    gap[S + 100] = np.nan
+    with pytest.raises(ValueError):
+        rebuy.simulate(P, gap, evs[0], None, rebuy.rule_a(P))
+    with pytest.raises(ValueError):
+        rebuy.compare_events(P, gap, evs, None)
+    # a Series missing a date in the window, reindexed to the dates
+    s = P.idx[config.TR_INDEX].drop(DATES[S + 5])
+    with pytest.raises(ValueError):
+        rebuy.compare_events(P, s, evs, None)
+    # a gap outside every event's window is fine
+    ok = flat_index(P)
+    ok[S + 251:] = np.nan
+    assert len(rebuy.compare_events(P, ok, evs, None)) == len(evs)
+
+
+def test_trigger_nan_is_no_trigger(tmp_path):
+    P = panel(tmp_path, low_then([88.0 + 0.5 * k for k in range(1, N - 140)]))
+    t = np.full(N, np.nan)
+    t[140] = np.nan
+    t[160] = 1.0
+    t[150] = 0.0
+    r = sim(P, t, no_a(P))
+    assert (r["buys"], r["first_buy"]) == (1, 161 - S)
+    assert sim(P, np.full(N, np.nan), no_a(P))["buys"] == 0
+
+
+def test_rule_a_buy_sold_by_mean_above_low(tmp_path):
+    # rule 甲 buys at the open of 171 (confirmed at the trigger close 170); the decline from 181
+    # crosses below the mean while still above the low since the sale (92.1 on day 159)
+    closes = head() + [95.0 - 0.1 * k for k in range(30)] + [92.1 + 1.5 * k for k in range(1, 22)]
+    closes += [123.6 - 2.0 * k for k in range(1, 21)] + [83.6 - 0.01 * k for k in range(1, N - 200)]
+    P = panel(tmp_path, closes)
+    a = rebuy.rule_a(P)
+    adj, ma = P.adj.values[:, 0], exitline.ma60(P.adj).values[:, 0]
+    assert a[170, 0] and adj[170] > ma[170]
+    j = 171 + int(np.flatnonzero(adj[171:] < ma[171:])[0])
+    assert closes[j] > 92.1 and j < 200
+    r = sim(P)
+    assert (r["buys"], r["first_buy"], r["failed"]) == (1, 171 - S, 0)
+    assert r["R"] == pytest.approx(ROUND * (1 - MB) * (1 - MS) * closes[j + 1] / closes[171] - 1, rel=1e-9)

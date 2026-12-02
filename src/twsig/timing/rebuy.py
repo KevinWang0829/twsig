@@ -60,15 +60,16 @@ def _arrays(P: Panel) -> dict:
 
 def events(P: Panel, samples: dict) -> list[Event]:
     """The first 60-day-mean sale of every swing trade whose REBUY_HORIZON sessions after the sale
-    are in the data with finite prices and index (P's total-return index) and inside a sample."""
+    are in the data with finite prices and index (P's total-return index) and inside a sample.
+    Overlapping trades of one code that sell on the same open give one event (the earliest signal)."""
     sig = swing.signals(P).values
     dates, codes, n = list(P.dates), list(P.codes), len(P.dates)
     idx = pd.Series(P.idx[config.TR_INDEX], dtype=float).reindex(P.dates).values
     x = _arrays(P)
     adj, aopen = x["adj"], x["aopen"]
     exit_ = base_rule(P).exit
-    out = []
-    for t, ci in zip(*np.nonzero(sig)):
+    out, seen = [], set()
+    for t, ci in zip(*np.nonzero(sig)):                # by signal day, so the earliest t comes first
         t, ci = int(t), int(ci)
         end = t + H
         if end >= n:
@@ -86,8 +87,9 @@ def events(P: Panel, samples: dict) -> list[Event]:
         if f >= n or not (np.all(np.isfinite(adj[s:f + 1, ci])) and np.all(np.isfinite(idx[s:f + 1]))):
             continue
         name = swing._sample(dates[s], dates[f], samples)
-        if name is None:
+        if name is None or (ci, s) in seen:
             continue
+        seen.add((ci, s))
         out.append(Event(code=codes[ci], ci=ci, t=t, e=e, s=s, date=dates[s], sample=name,
                          year=dates[s][:4]))
     return out
@@ -162,10 +164,21 @@ def _simulate(x: dict, idx: np.ndarray, ev: Event, trigger, a: np.ndarray) -> di
                 first_ratio=float(first_ratio), failed=failed)
 
 
+def _need_index(idx: np.ndarray, evs) -> None:
+    """Raise ValueError unless the index has a value on every close s..s+REBUY_HORIZON of the events."""
+    for ev in evs:
+        w = idx[ev.s:ev.s + settings.REBUY_HORIZON + 1]
+        if len(w) != settings.REBUY_HORIZON + 1 or not np.all(np.isfinite(w)):
+            raise ValueError(f"the index has no value on some of the {settings.REBUY_HORIZON} sessions after "
+                             f"{ev.date} (event {ev.code}; is it keyed by the panel's date strings?)")
+
+
 def _trigger(trigger, n: int):
     if trigger is None:
         return None
-    t = np.asarray(trigger, dtype=bool)
+    t = np.asarray(trigger)
+    if t.dtype != bool:                                 # a missing value is no trigger
+        t = np.nan_to_num(t.astype(float), nan=0.0).astype(bool)
     if t.shape != (n,):
         raise ValueError(f"trigger has shape {t.shape}, the panel {n} dates")
     return t
@@ -181,13 +194,16 @@ def simulate(P: Panel, index: np.ndarray, ev: Event, trigger: np.ndarray | None,
     a = np.asarray(a, dtype=bool)
     if a.shape != P.adj.shape:
         raise ValueError(f"rule array has shape {a.shape}, the panel {P.adj.shape}")
-    return _simulate(_arrays(P), _index(P, index), ev, _trigger(trigger, len(P.dates)), a)
+    idx = _index(P, index)
+    _need_index(idx, [ev])
+    return _simulate(_arrays(P), idx, ev, _trigger(trigger, len(P.dates)), a)
 
 
 def compare_events(P: Panel, index, evs: list[Event], triggers: dict[int, np.ndarray] | None) -> pd.DataFrame:
     """One row per event (columns COLUMNS): rule 甲 (`_a`) and rule 乙 with the event's trigger
     (`_b`; `triggers` is keyed by the event's position in `evs`, a missing key is no trigger)."""
     x, idx, a, n = _arrays(P), _index(P, index), rule_a(P), len(P.dates)
+    _need_index(idx, evs)
     triggers = triggers or {}
     rows = []
     for i, ev in enumerate(evs):
