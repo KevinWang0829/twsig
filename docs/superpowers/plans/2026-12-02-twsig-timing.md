@@ -125,6 +125,28 @@
 - [ ] **Step 2: 視結果調整**：只能改既有的參數（不加新資料、不改程式）；每個方向最多 8 組、合計最多 40 組。最後選定的一組：該方向 `d_t` 最高（`core` 是年化報酬高於趨勢規則且回檔較淺的組裡年化報酬最高；都沒有就選預設），平手選和預設差最少的。
 - [ ] **Step 3: 寫 `reports/時機開發結果.md`**：先講結論；每個方向試了哪幾組、每組的數字（個股：`n / d_mean / d_t / R_base / R_v / D_base / D_v / changed`；`core`：三種做法的年化報酬、最大回檔、換手次數）、選定的那一組與理由；沒有用的方向照實寫；限制（年度分群只有十幾群、VIX 恐慌與升降息的次數很少、美股方向只有 2012–2018、2019 年以後的資料在專案裡已用過多次）。提交。
 
+### Task 3b: 兩個追加的方向（使用者 2026-12-02 加入）
+
+使用者看完開發結果後提出：這次大跌又反彈，起漲時工具還因為跌破季線叫他賣，照做會虧。他要求兩個想法都測（「兩個都加進去測」）。這兩個方向是**看過 Task 5 結果與近期行情之後才想到的**，報告與登記檔都要寫明。
+
+**Files:**
+- Modify: `src/twsig/timing/rules.py`, `src/twsig/timing/develop.py`, `docs/指令說明.md`
+- Test: `tests/test_timing_rules.py`, `tests/test_timing_develop.py`
+
+**Interfaces:**
+- Produces:
+  - `rules.rel_break(P, index: pd.Series, params) -> Rule`：**跟著大盤一起跌就不算**。`REL_BREAK = {"days": 60, "floor": 0.25}`。相對價 = 還原收盤 ÷ 加權報酬指數（對齊 `P.dates`，指數缺值往前帶）；`exit = 跌破季線 且 相對價 < 相對價的 days 日平均`（平均不足 days 個值時不成立）；`floor` 照 Rule（大盤一起崩跌時的保護）。
+  - `rules.confirm(P, params) -> Rule`：**跌破後先等幾天，站回季線就取消**。`CONFIRM = {"days": 3}`。`exit[t] = 最近 days 個交易日（含 t）的收盤都低於季線`；中間任何一天站回（收盤 ≥ 季線）就重新算。`days=1` 等於基準，拒絕（`days ≥ 2`）。
+  - `develop.DIRECTIONS` 加上 `"rel_break"`、`"confirm"`；`rel_break` 的樣本是 `settings.DESIGN`，指數用已經截在 2018-12-31 的那一份；`confirm` 同 `settings.DESIGN`。上限不變（每個方向 8 組、合計 40 組；已用 27 組）。
+- [ ] **Step 1: 寫測試**：每個方向一個手算的小例子；`test_rel_break_holds_when_the_market_falls_too`（股票和指數一起跌破、相對價沒跌破 → 不賣）；`test_confirm_resets_when_the_close_gets_back_above`；`test_confirm_refuses_one_day`；兩個方向各一個 `helpers.assert_no_lookahead`；`test_develop_runs_the_two_new_directions`（照既有 develop 測試的做法，檢查樣本與傳進去的指數截在 2018-12-31）。
+- [ ] **Step 2: 失敗 → 實作 → 通過**；`docs/指令說明.md` 的 `timing develop` 段加上兩個方向與參數；全套測試；提交：`git commit -m "timing: two added directions (rel_break, confirm)"`
+
+### Task 5b: 兩個追加方向的開發與報告補充
+
+- [ ] **Step 1: 每個方向先跑預設，再跑事先排好的變化**：`rel_break` — 預設、days=20、days=120、floor=0.30；`confirm` — 預設（3 天）、days=2、days=5、days=10。每個方向最多再追加 1 組看過結果才決定的。一律經由 `timing develop`。
+- [ ] **Step 2: 選定**：同 Task 5（`d_t` 最高，平手選和預設差最少的）。
+- [ ] **Step 3: 在 `reports/時機開發結果.md` 加一節「追加的兩個方向」**：使用者為什麼提出（這次行情的經驗）、它們是看過前面結果之後才加的、每組的數字、選定的一組、總組數更新（前面 27 組加上這兩個方向的組數）；結論一節同步更新。提交。
+
 ### Task 6: 登記（使用者看過之後才提交）
 
 **Files:**
