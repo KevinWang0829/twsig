@@ -300,28 +300,40 @@ function panes(el) {
   const chart = band ? band.querySelector(".acct-chart") : null;
   let fullHeight = 0;
   let moves = [];
+  let drops = [];                          // the parts the one line has no room for: they roll up like the chart
   let folded = false;
   const show = () => {
     band.style.height = `${folded ? FOLDED : fullHeight}px`;
     for (const m of moves) m.el.style.transform = folded ? `translate(${m.dx}px, ${m.dy}px) scale(${m.sx}, ${m.sy})` : "";
-    if (chart) chart.style.clipPath = folded ? "inset(0 0 100% 0)" : "inset(0 0 0 0)";
+    for (const d of [chart, ...drops]) if (d) d.style.clipPath = folded ? "inset(0 0 100% 0)" : "inset(0 0 0 0)";
   };
   // where each moving part stands unmoved and where it goes, from the band's layout as it is now (without motion)
   const measure = () => {
     if (!band) return;
     band.classList.add("still");
     for (const m of moves) m.el.style.transform = "";
+    for (const d of drops) d.style.clipPath = "";
     fullHeight = full.offsetHeight + 1;
-    moves = MOVES.map(([from, to, even]) => {
+    // the one line as full as its width allows: without the key, then without the bar
+    mini.classList.remove("no-key", "no-mix");
+    if (mini.scrollWidth > mini.clientWidth) mini.classList.add("no-key");
+    if (mini.scrollWidth > mini.clientWidth) mini.classList.add("no-mix");
+    moves = [];
+    drops = [];
+    for (const [from, to, even] of MOVES) {
       const a = full.querySelector(from);
       const b = mini.querySelector(to);
-      if (!a || !b) return null;
+      if (!a) continue;
       const r = a.getBoundingClientRect();
-      const t = b.getBoundingClientRect();
-      if (!r.width || !r.height) return null;
+      const t = b ? b.getBoundingClientRect() : null;
+      if (!r.width || !r.height) continue;
+      if (!t || !t.width) {
+        drops.push(a);
+        continue;
+      }
       const sx = t.width / r.width;
-      return { el: a, dx: t.left - r.left, dy: t.top - r.top, sx, sy: even ? sx : t.height / r.height };
-    }).filter(Boolean);
+      moves.push({ el: a, dx: t.left - r.left, dy: t.top - r.top, sx, sy: even ? sx : t.height / r.height });
+    }
     show();
     void band.offsetHeight;                // the still state is laid out before motion is allowed again
     band.classList.remove("still");
@@ -353,9 +365,9 @@ function panes(el) {
   }
   main.addEventListener("scroll", onMain, { passive: true });
   if (aside) aside.addEventListener("scroll", onAside, { passive: true });
-  // the band's own size changes (the chart drawn, the window's width): measured again, unless it is folded, when
-  // its parts are where they should be until it unfolds
-  const seen = band && typeof ResizeObserver === "function" ? new ResizeObserver(() => { if (!folded) measure(); }) : null;
+  // the band's own size changes (the chart drawn, the window's width): measured again, folded or not (the parts are
+  // measured unmoved and put back where the state says, without motion)
+  const seen = band && typeof ResizeObserver === "function" ? new ResizeObserver(() => measure()) : null;
   if (seen) {
     seen.observe(full);
     seen.observe(band.parentElement);

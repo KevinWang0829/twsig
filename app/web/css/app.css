@@ -315,21 +315,27 @@ body.modal-open .today-main, body.modal-open .today-insp { overflow-y: hidden; }
 .t-account { position: relative; overflow: hidden; border-bottom: 1px solid var(--hairline); }
 /* the fold: the band's height, its moving parts and the chart's roll-up share one duration and one easing */
 .t-account { transition: height var(--fold-time) var(--fold-ease); }
-.acct-full .acct-label, .acct-value, .acct-full .acct-gap, .acct-mix .share-bar, .acct-mix .mix-key { transition: transform var(--fold-time) var(--fold-ease); }
+.acct-full .acct-label, .acct-value, .acct-full .acct-gap { transition: transform var(--fold-time) var(--fold-ease); }
+/* the make-up's parts either move to the one line or, when it has no room for them, roll up like the chart */
+.acct-mix .share-bar, .acct-mix .mix-key { transition: transform var(--fold-time) var(--fold-ease), clip-path var(--fold-time) var(--fold-ease); }
 .acct-chart { transition: clip-path var(--fold-time) var(--fold-ease); }
 .t-account.still, .t-account.still * { transition: none; }
 @media (prefers-reduced-motion: reduce) { .t-account, .t-account * { transition: none; } }
 .acct-full { display: flex; flex-direction: column; row-gap: var(--space-6); padding: var(--space-8) 0; }
 /* the folded band's one line: the value, its gap to 0050 and the make-up. It is never seen: the band's own parts move
-   to where their twins stand here as the band folds (pages/today.js panes), so they keep their origin at top left */
+   to where their twins stand here as the band folds (pages/today.js panes), so they keep their origin at top left.
+   Its parts never shrink or wrap: when the line is too narrow the key is left out of it, then the bar (.no-key,
+   .no-mix, set by panes) */
 .acct-mini { position: absolute; top: 0; left: 0; right: 0; height: 56px; display: flex; align-items: center; column-gap: var(--space-8); min-width: 0; visibility: hidden; white-space: nowrap; }
 .mini-value { display: flex; align-items: baseline; column-gap: var(--space-3); }
 .mini-figure { font-size: 18px; line-height: 24px; font-weight: 600; }
 .acct-full .acct-label, .acct-value, .acct-full .acct-gap, .acct-mix .share-bar, .acct-mix .mix-key { transform-origin: 0 0; }
 /* the key is as wide as its words, so that its move keeps the words' size */
 .acct-mix .mix-key { width: fit-content; max-width: 100%; }
-.acct-mini .acct-gap { margin-top: 0; font-size: 14px; }
-.mini-mix { display: flex; align-items: center; column-gap: var(--space-4); min-width: 0; overflow: hidden; }
+.acct-mini > * { flex: none; }
+.acct-mini .acct-gap { margin-top: 0; font-size: 14px; flex-wrap: nowrap; }
+.mini-mix { display: flex; align-items: center; column-gap: var(--space-4); }
+.acct-mini.no-key .mix-key, .acct-mini.no-mix .mini-mix { display: none; }
 .mini-mix .share-bar { flex: none; width: 120px; }
 .mini-mix .mix-key { flex-wrap: nowrap; margin-top: 0; }
 .acct-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-6) var(--space-8); min-width: 0; }
