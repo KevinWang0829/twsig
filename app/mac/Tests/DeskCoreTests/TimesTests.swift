@@ -48,17 +48,17 @@ final class TimesTests: XCTestCase {
     }
 
     func testSlots() {
-        XCTAssertEqual(Schedule.slots(.standard).map { $0.text }, ["21:30", "22:00", "22:30", "23:00", "07:00"])
+        XCTAssertEqual(Schedule.slots(.standard).map { $0.text }, ["15:30", "16:00", "16:30", "17:00", "07:00"])
     }
 
     func testLocalTaipeiAndTokyo() {
         let on = Taipei.date(day: "2026-12-01", HM("12:00")!)!
         let slots = Schedule.slots(.standard)
         XCTAssertEqual(Schedule.local(slots, zone: Taipei.zone, on: on).map { $0.text },
-                       ["07:00", "21:30", "22:00", "22:30", "23:00"])
+                       ["07:00", "15:30", "16:00", "16:30", "17:00"])
         let tokyo = TimeZone(identifier: "Asia/Tokyo")!
         XCTAssertEqual(Schedule.local(slots, zone: tokyo, on: on).map { $0.text },
-                       ["00:00", "08:00", "22:30", "23:00", "23:30"])
+                       ["08:00", "16:30", "17:00", "17:30", "18:00"])
     }
 
     func testLocalUsesOffsetOnThatDateAndRemovesDuplicates() {

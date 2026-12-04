@@ -16,8 +16,8 @@ final class LaunchAgentTests: XCTestCase {
         XCTAssertEqual(dict["StandardOutPath"] as? String, "/l/run.log")
         XCTAssertEqual(dict["StandardErrorPath"] as? String, "/l/run.log")
         let intervals = try XCTUnwrap(dict["StartCalendarInterval"] as? [[String: Int]])
-        XCTAssertEqual(intervals, [["Hour": 21, "Minute": 30], ["Hour": 22, "Minute": 0],
-                                   ["Hour": 22, "Minute": 30], ["Hour": 23, "Minute": 0],
+        XCTAssertEqual(intervals, [["Hour": 15, "Minute": 30], ["Hour": 16, "Minute": 0],
+                                   ["Hour": 16, "Minute": 30], ["Hour": 17, "Minute": 0],
                                    ["Hour": 7, "Minute": 0]])
     }
 

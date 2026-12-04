@@ -2,6 +2,9 @@ import XCTest
 @testable import DeskCore
 
 final class RunRuleTests: XCTestCase {
+    // the rule's cases are written for an evening at 21:30, whatever the standard time is
+    let times = Times(evening: HM("21:30")!, morning: HM("07:00")!, enabled: true)
+
     func at(_ day: String, _ hm: String) -> Date { Taipei.date(day: day, HM(hm)!)! }
 
     func ran(_ day: String, _ hm: String, next: String? = nil, failed: Bool = false) -> Status {
@@ -10,7 +13,7 @@ final class RunRuleTests: XCTestCase {
     }
 
     func decide(_ now: Date, _ status: Status?, ledger: Bool = true) -> RunDecision {
-        RunRule.decide(now: now, status: status, ledgerExists: ledger, times: .standard)
+        RunRule.decide(now: now, status: status, ledgerExists: ledger, times: times)
     }
 
     func testNoLedger() {
@@ -64,7 +67,7 @@ final class RunRuleTests: XCTestCase {
     }
 
     func testDisabledScheduleStillCatchesUp() {
-        var t = Times.standard
+        var t = times
         t.enabled = false
         XCTAssertEqual(RunRule.decide(now: at("2026-12-01", "21:31"), status: ran("2026-12-01", "07:02"),
                                       ledgerExists: true, times: t), .run("due"))

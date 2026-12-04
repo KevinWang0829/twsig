@@ -27,13 +27,13 @@ final class ScheduleServiceTests: XCTestCase {
 
     func testGetOnEmptyPrefsIsTheStandardTimesNotInstalled() {
         XCTAssertEqual(service().get(),
-                       ScheduleReply(evening: "21:30", morning: "07:00", enabled: true, state: "absent", problems: []))
+                       ScheduleReply(evening: "15:30", morning: "07:00", enabled: true, state: "absent", problems: []))
     }
 
     func testUndecodableStoredTimesAreTheStandardOnes() {
         prefs.set(Data("{\"evening\": 3}".utf8), "times")
         let reply = service().get()
-        XCTAssertEqual([reply.evening, reply.morning], ["21:30", "07:00"])
+        XCTAssertEqual([reply.evening, reply.morning], ["15:30", "07:00"])
         XCTAssertTrue(reply.enabled)
     }
 
@@ -62,7 +62,7 @@ final class ScheduleServiceTests: XCTestCase {
     func testUnreadableTimesAreRefused() {
         let reply = service().set(evening: "9pm", morning: "6:00", enabled: true)
         XCTAssertEqual(reply.problems, ["evening", "morning"])
-        XCTAssertEqual([reply.evening, reply.morning], ["21:30", "07:00"])
+        XCTAssertEqual([reply.evening, reply.morning], ["15:30", "07:00"])
         XCTAssertNil(prefs.data("times"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
@@ -112,8 +112,8 @@ final class ScheduleServiceTests: XCTestCase {
         let s = service(runner: runner)
         XCTAssertEqual(s.sync(), [])
         XCTAssertEqual(try slots(Data(contentsOf: file)), [
-            ["Hour": 7, "Minute": 0], ["Hour": 21, "Minute": 30], ["Hour": 22, "Minute": 0],
-            ["Hour": 22, "Minute": 30], ["Hour": 23, "Minute": 0],
+            ["Hour": 7, "Minute": 0], ["Hour": 15, "Minute": 30], ["Hour": 16, "Minute": 0],
+            ["Hour": 16, "Minute": 30], ["Hour": 17, "Minute": 0],
         ])
         XCTAssertEqual(runner.calls.map { $0.arguments.first }, ["bootout", "bootstrap"])
         XCTAssertEqual(s.get().state, "current")

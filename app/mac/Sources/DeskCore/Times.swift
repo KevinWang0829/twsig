@@ -58,7 +58,7 @@ public struct Times: Equatable, Codable {
         self.enabled = enabled
     }
 
-    public static let standard = Times(evening: HM("21:30")!, morning: HM("07:00")!, enabled: true)
+    public static let standard = Times(evening: HM("15:30")!, morning: HM("07:00")!, enabled: true)
 
     public func problems() -> [String] {
         var out: [String] = []
