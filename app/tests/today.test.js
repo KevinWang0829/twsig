@@ -555,6 +555,16 @@ test("a sale selected: the stock, the form of that one trade, and a holding's fi
   assert.equal(s.exit.breached_on, "2007-10-16");
 });
 
+test("in the evening a held stock's close is the newest prices' day, not the list's", () => {
+  const f = structuredClone(fixture("full"));
+  f["/api/day"].state.date = "2008-01-02";
+  f["/api/day"].latest = { date: "2008-01-02", kind: "provisional" };
+  const v = viewOf(f, "list:sell:1101");
+  assert.equal(v.stock.closeLabel, "1/2 收盤");
+  // a candidate is the list's own: its close is the list day's
+  assert.equal(viewOf(f, "cand:1102").stock.closeLabel, "1/1 收盤");
+});
+
 test("the 0050 row selected: its form (a buy has no tax) and the one fact 0050 has", () => {
   const v = viewOf(fixture("full"), "list:core");
   assert.deepEqual([v.kind, v.name, v.code, v.href], ["list", "元大台灣50", "0050", "#/holdings/0050"]);

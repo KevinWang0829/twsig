@@ -68,6 +68,10 @@
  "/api/day": {
   "date": "2007-11-20",
   "kind": "final",
+  "latest": {
+   "date": "2007-11-20",
+   "kind": "final"
+  },
   "plan": {
    "actions": [],
    "candidates": [
@@ -1492,6 +1496,11 @@
     ],
     "lines": 1
    },
+   "latest": {
+    "date": "2007-11-20",
+    "kind": "final",
+    "next_session": "2007-11-21"
+   },
    "ledger": "ok",
    "next_session": "2007-11-21",
    "ok": true,
@@ -1587,6 +1596,11 @@
     "2007-11-20"
    ],
    "lines": 1
+  },
+  "latest": {
+   "date": "2007-11-20",
+   "kind": "final",
+   "next_session": "2007-11-21"
   },
   "ledger": "ok",
   "next_session": "2007-11-21",

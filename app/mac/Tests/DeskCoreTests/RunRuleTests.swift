@@ -40,6 +40,17 @@ final class RunRuleTests: XCTestCase {
         XCTAssertEqual(decide(at("2026-12-01", "22:01"), ran("2026-12-01", "21:32", next: "2026-12-02")), .skip("done"))
     }
 
+    func testTheNewestPricesDecideNotTheCurrentList() {
+        // in the evening the current list is still the morning's final one (its open is today), but the newest
+        // prices are in: nothing to retry
+        var s = ran("2026-12-01", "21:32", next: "2026-12-01")
+        s.latest = Status.Latest(date: "2026-12-01", kind: "provisional", next_session: "2026-12-02")
+        XCTAssertEqual(decide(at("2026-12-01", "22:01"), s), .skip("done"))
+        // the newest prices are still yesterday's: retried
+        s.latest = Status.Latest(date: "2026-11-30", kind: "final", next_session: "2026-12-01")
+        XCTAssertEqual(decide(at("2026-12-01", "22:01"), s), .run("retry"))
+    }
+
     func testBeforeEveningIsNotStale() {
         let s = ran("2026-12-01", "21:32", next: "2026-12-01")
         XCTAssertEqual(decide(at("2026-12-02", "06:59"), s), .skip("done"))

@@ -1,4 +1,4 @@
-"""Which list in the home folder is the current one, and which days the log holds as final.
+"""Which list in the home folder is the current one (and which the newest), and which days the log holds as final.
 
 Standard library, `notifylog`, `anchor` and `daily.inputs` only (no pandas, no numpy), so the fast commands (`view`,
 `ledger add`, `log restart`) can find the current list. `daily.run` uses the same functions.
@@ -68,10 +68,11 @@ def record_problems(home, anchor_path) -> list:
     return []
 
 
-def current(home) -> "dict | None":
+def latest(home) -> "dict | None":
     """The newest list in `days/`: {"date", "kind": "final" | "provisional", "dir"}. A day is final as `is_final`
     says; otherwise its provisional list, or else its stored but not yet logged files (`days/<date>`), count as
-    provisional. A damaged log counts no day as final. None when there is no list."""
+    provisional. A damaged log counts no day as final. None when there is no list. Its state, chart series and
+    scorecard are what the pages show of prices and the account (the newest prices)."""
     home = Path(home)
     days = home / "days"
     if not days.is_dir():
@@ -86,6 +87,22 @@ def current(home) -> "dict | None":
         if (d / "plan.json").exists():
             return {"date": d.name, "kind": "provisional", "dir": d}
     return None
+
+
+def current(home) -> "dict | None":
+    """The current list, whose plan and ranking are what is to be done (the strategy): the newest final list
+    (`is_final`), in the form of `latest`. Only while no day is final yet is it the newest list (`latest`), so a
+    new home has a list before its first morning. None when there is no list."""
+    home = Path(home)
+    days = home / "days"
+    if not days.is_dir():
+        return None
+    log_path = home / "log" / "notify.jsonl"
+    finals, restart = set(final_days(log_path)), restart_point(log_path)
+    for d in sorted((p for p in days.iterdir() if p.is_dir() and inputs_mod.is_date(p.name)), reverse=True):
+        if is_final(home, d.name, finals, restart):
+            return {"date": d.name, "kind": "final", "dir": d}
+    return latest(home)
 
 
 def stored_days(home) -> list:

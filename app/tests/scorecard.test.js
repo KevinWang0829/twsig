@@ -103,18 +103,22 @@ test("first: one account day is two amounts and no chart (a single point draws n
   assert.equal(a.chart, null);
 });
 
-test("provisional data is marked only when the scorecard's day is the current provisional list's", () => {
+test("provisional data is marked only when the scorecard's day is the newest list's and it is provisional", () => {
   assert.equal(vmOf("trouble").account.provisional, "暫定資料，12/6");
   assert.equal(vmOf("first").account.provisional, "暫定資料，5/13");
   for (const name of ["week", "full", "acted", "changed", "quiet"]) assert.equal(vmOf(name).account.provisional, "", name);
   // a newer list than the scorecard's: the scorecard's own day, nothing about provisional
   const f = copy("trouble");
-  f["/api/view"].plan_date = "2007-12-07";
+  f["/api/day"].latest.date = "2007-12-07";
   assert.equal(build(f, ctxOf(f)).account.provisional, "");
   assert.equal(build(f, ctxOf(f)).account.asOf, "計算至 12/6 的更新");
+  // the newest list comes from GET /api/day; without it, from the view's own list
   const g = copy("trouble");
-  g["/api/view"] = null;
+  g["/api/day"] = null;
   assert.equal(build(g, ctxOf(g)).account.provisional, "");
+  g["/api/view"].kind = "provisional";
+  g["/api/view"].plan_date = "2007-12-06";
+  assert.equal(build(g, ctxOf(g)).account.provisional, "暫定資料，12/6");
 });
 
 test("the vm holds no difference and no share but the account's gap: the engine's amounts and counts as given", () => {

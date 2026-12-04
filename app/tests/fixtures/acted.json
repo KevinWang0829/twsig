@@ -130,6 +130,10 @@
  "/api/day": {
   "date": "2008-05-13",
   "kind": "final",
+  "latest": {
+   "date": "2008-05-13",
+   "kind": "final"
+  },
   "plan": {
    "actions": [],
    "candidates": [],
@@ -2096,6 +2100,11 @@
     "dates": [],
     "lines": 0
    },
+   "latest": {
+    "date": "2008-05-13",
+    "kind": "final",
+    "next_session": "2008-05-14"
+   },
    "ledger": "ok",
    "next_session": "2008-05-14",
    "ok": true,
@@ -2319,6 +2328,11 @@
    "backfilled": [],
    "dates": [],
    "lines": 0
+  },
+  "latest": {
+   "date": "2008-05-13",
+   "kind": "final",
+   "next_session": "2008-05-14"
   },
   "ledger": "ok",
   "next_session": "2008-05-14",

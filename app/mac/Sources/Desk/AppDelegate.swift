@@ -56,6 +56,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Runs only while the preparing state shows a step with an expected duration: it tells the preparation how
     /// much time went by, ten times a second.
     private var ticker: Timer?
+    /// While the app is open: every `Schedule.openCheck` a run, which `RunRule` lets through only when one is due
+    /// (the evening run for the newest prices is made only this way).
+    private var openTimer: Timer?
     /// When the preparation last took an event or a tick (the system's uptime).
     private var tickedAt: TimeInterval = 0
     private var started = false
@@ -119,6 +122,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
 
     func applicationWillTerminate(_ notification: Notification) {
+        openTimer?.invalidate()
         server?.stop()
     }
 
@@ -422,6 +426,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                         self.started = true
                         self.firstStart(prefs)
                         self.runNow()
+                        self.startOpenTimer()
                     }
                 case .failure(let error):
                     self.serverFailed(Self.lines(error), config, prefs)
@@ -482,6 +487,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         guard Notifiers.canUseCentre(dry: setup.dry), prefs.get(AppDelegate.askedKey, Bool.self) != true else { return }
         prefs.put(true, AppDelegate.askedKey)
         SystemNotifier.requestPermission()
+    }
+
+    private func startOpenTimer() {
+        guard openTimer == nil else { return }
+        let timer = Timer(timeInterval: Schedule.openCheck, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.runNow() }
+        }
+        timer.tolerance = 30
+        RunLoop.main.add(timer, forMode: .common)
+        openTimer = timer
     }
 
     // 7. A run, unless TWSIG_DESK_NO_RUN.

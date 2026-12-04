@@ -88,8 +88,17 @@ function yesNo(value, words) {
 
 // ---- the account
 
-function provisionalOf(sc, view, today) {
-  return view && view.kind === "provisional" && view.plan_date === sc.date ? S.provisional(md(sc.date, today)) : "";
+// The newest list, whose prices the scorecard is of: GET /api/day's latest, else the view's own list.
+function newestOf(data) {
+  const day = obj(data && data["/api/day"]);
+  const latest = obj(day && day.latest);
+  if (latest) return latest;
+  const view = obj(data && data["/api/view"]);
+  return view ? { kind: view.kind, date: view.plan_date } : null;
+}
+
+function provisionalOf(sc, newest, today) {
+  return newest && newest.kind === "provisional" && newest.date === sc.date ? S.provisional(md(sc.date, today)) : "";
 }
 
 function flowOf(f, today) {
@@ -108,7 +117,7 @@ export function gapOf(value, benchmark) {
   return { amount: signedMoney(amount), pct: benchmark > 0 ? signed(amount / benchmark, 2) : DASH, side };
 }
 
-function accountOf(sc, view, today) {
+function accountOf(sc, newest, today) {
   const a = obj(sc.account) || {};
   const dates = list(a.dates);
   const value = list(a.value);
@@ -122,7 +131,7 @@ function accountOf(sc, view, today) {
     benchmark: money(at(benchmark, last)),
     gap: gapOf(at(value, last), at(benchmark, last)),
     asOf: S.asOf(md(sc.date, today)),
-    provisional: provisionalOf(sc, view, today),
+    provisional: provisionalOf(sc, newest, today),
     // one day draws no line: the two amounts stand alone
     chart: dates.length < 2 ? null : {
       points: dates.map((date, i) => ({ date, price: at(value, i), line: at(benchmark, i) })),
@@ -138,7 +147,7 @@ function accountOf(sc, view, today) {
 // when there is no scorecard yet.
 export function account(data, ctx) {
   const sc = obj(data && data["/api/scorecard"]);
-  return sc ? accountOf(sc, obj(data["/api/view"]), ctx ? ctx.today : undefined) : null;
+  return sc ? accountOf(sc, newestOf(data), ctx ? ctx.today : undefined) : null;
 }
 
 // ---- the sources
@@ -297,7 +306,7 @@ export function build(data, ctx) {
   const late = lateSet(record);
   const items = list(sc.items).filter(obj);
   const ideas = list(sc.ideas).filter(obj);
-  const account = accountOf(sc, view, today);
+  const account = accountOf(sc, newestOf(data), today);
   // href: the stock's detail view, when it has one (model/links.js); else null
   const href = linker(data);
   const linked = (r) => ({ ...r, href: href(r.code) });

@@ -37,14 +37,13 @@ final class ScheduleServiceTests: XCTestCase {
         XCTAssertTrue(reply.enabled)
     }
 
-    func testSetStoresAndWritesTheFiveSlots() throws {
+    func testSetStoresAndWritesTheMorningSlots() throws {
         let reply = service().set(evening: "20:00", morning: "07:30", enabled: true)
         XCTAssertEqual(reply, ScheduleReply(evening: "20:00", morning: "07:30", enabled: true, state: "current", problems: []))
         XCTAssertEqual(prefs.get("times", Times.self),
                        Times(evening: HM("20:00")!, morning: HM("07:30")!, enabled: true))
         XCTAssertEqual(try slots(Data(contentsOf: file)), [
-            ["Hour": 7, "Minute": 30], ["Hour": 20, "Minute": 0], ["Hour": 20, "Minute": 30],
-            ["Hour": 21, "Minute": 0], ["Hour": 21, "Minute": 30],
+            ["Hour": 7, "Minute": 30], ["Hour": 8, "Minute": 0], ["Hour": 8, "Minute": 30],
         ])
         XCTAssertEqual(service().get().state, "current")
     }
@@ -112,8 +111,7 @@ final class ScheduleServiceTests: XCTestCase {
         let s = service(runner: runner)
         XCTAssertEqual(s.sync(), [])
         XCTAssertEqual(try slots(Data(contentsOf: file)), [
-            ["Hour": 7, "Minute": 0], ["Hour": 15, "Minute": 30], ["Hour": 16, "Minute": 0],
-            ["Hour": 16, "Minute": 30], ["Hour": 17, "Minute": 0],
+            ["Hour": 7, "Minute": 0], ["Hour": 7, "Minute": 30], ["Hour": 8, "Minute": 0],
         ])
         XCTAssertEqual(runner.calls.map { $0.arguments.first }, ["bootout", "bootstrap"])
         XCTAssertEqual(s.get().state, "current")

@@ -323,12 +323,14 @@ function stockOf(code, vm, ctx) {
   const day = obj(data["/api/day"]);
   const state = obj(day && day.state);
   const listDay = md(view.plan_date, today);
+  // the held and sold stocks' closes are the state's, of the newest prices (GET /api/day's latest)
+  const stateDay = typeof (state && state.date) === "string" ? md(state.date, today) : listDay;
   const held = holdingsOf(data, { today });
   const row = held && held.stocks.find((s) => s.code === code);
   if (row) {
     return {
       close: row.close,
-      closeLabel: W.closeOn(row.closeDay || listDay),
+      closeLabel: W.closeOn(row.closeDay || stateDay),
       held: true,
       facts: [[H.fact.line, row.line], [W.fact.exitDistance, row.distance], [H.head.breach, row.breach],
         [H.head.since, row.since], [H.head.core, row.core]],
@@ -336,7 +338,7 @@ function stockOf(code, vm, ctx) {
   }
   if (held && held.core && held.core.code === code) {
     const c = held.core;
-    return { close: c.close, closeLabel: W.closeOn(c.closeDay || listDay), held: false, facts: [[H.head.since, c.since]] };
+    return { close: c.close, closeLabel: W.closeOn(c.closeDay || stateDay), held: false, facts: [[H.head.since, c.since]] };
   }
   const C = W.candidateHead;
   const cand = vm.slots.candidates.find((c) => c.code === code);
@@ -347,7 +349,7 @@ function stockOf(code, vm, ctx) {
   const sold = held && held.sold.find((s) => s.code === code);
   if (sold) {
     const s = list(state && state.stocks).find((x) => obj(x) && x.code === code && x.role === "sold");
-    return { close: price(s ? s.close : null), closeLabel: W.closeOn(listDay), held: false,
+    return { close: price(s ? s.close : null), closeLabel: W.closeOn(stateDay), held: false,
       facts: [[H.head.sellDate, sold.sellDate], [H.head.metOn, sold.metOn], [H.head.left, sold.left]] };
   }
   const ranked = list(day && day.ranking).find((r) => obj(r) && r.code === code);

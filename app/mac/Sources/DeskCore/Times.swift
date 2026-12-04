@@ -97,10 +97,14 @@ public enum Taipei {
 }
 
 public enum Schedule {
+    /// The times of the scheduled run (the LaunchAgent): the morning only, with two retries. The evening run, for
+    /// the newest prices, is made only while the app is open (`Schedule.openCheck`).
     public static func slots(_ t: Times) -> [HM] {
-        [t.evening, t.evening.adding(minutes: 30), t.evening.adding(minutes: 60),
-         t.evening.adding(minutes: 90), t.morning]
+        [t.morning, t.morning.adding(minutes: 30), t.morning.adding(minutes: 60)]
     }
+
+    /// How often the open app asks `RunRule` whether a run is due.
+    public static let openCheck: TimeInterval = 5 * 60
 
     public static func local(_ slots: [HM], zone: TimeZone, on: Date) -> [HM] {
         let taipeiDay = Taipei.day(on)

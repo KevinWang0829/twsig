@@ -143,8 +143,12 @@ def test_a_week_at_the_desk(desk, tmp_path, monkeypatch):
     w.morning(229)
     d4 = D[230]
     st = w.evening(230)
-    v, _ = w.view(d4)
-    assert [c["code"] for c in v["candidates"] if c["auto"]] == [single] and f"buy:{single}" in ids(v)
+    v, cur = w.view(d4)
+    # in the evening what is to be done is still the morning's final list; the newest prices are D[230]'s
+    assert cur == {"date": D[229], "kind": "final", "dir": w.w.day_dir(D[229])}
+    assert st["latest"]["date"] == d4 and f"buy:{single}" not in ids(v)
+    prov = json.loads((w.w.day_dir(d4) / "provisional" / "plan.json").read_text(encoding="utf-8"))
+    assert [c["code"] for c in prov["candidates"] if c["auto"]] == [single]
     st = w.morning(230)
     picks = [e for e in ledger.read(w.w.ledger) if e["type"] == "pick"]
     assert [(p["code"], p["plan_date"], p["by"]) for p in picks] == [(single, d4, "auto")]

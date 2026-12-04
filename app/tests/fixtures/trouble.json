@@ -63,17 +63,21 @@
   "unpicks": []
  },
  "/api/day": {
-  "date": "2007-12-06",
-  "kind": "provisional",
+  "date": "2007-12-04",
+  "kind": "final",
+  "latest": {
+   "date": "2007-12-06",
+   "kind": "provisional"
+  },
   "plan": {
    "actions": [],
    "candidates": [],
    "closes": {
-    "0050": 62.1,
-    "1103": 84.2
+    "0050": 62.0,
+    "1103": 84.0
    },
    "core": {
-    "close": 62.1,
+    "close": 62.0,
     "code": "0050",
     "level": "參考",
     "name": "元大台灣50",
@@ -82,10 +86,10 @@
     "shares": 1000
    },
    "data_through": {
-    "tpex": "2007-12-06",
-    "twse": "2007-12-06"
+    "tpex": "2007-12-04",
+    "twse": "2007-12-04"
    },
-   "date": "2007-12-06",
+   "date": "2007-12-04",
    "final": true,
    "format": 1,
    "held": [
@@ -113,7 +117,7 @@
     0.5529750055297501
    ],
    "slots": {
-    "amount": 15157.6,
+    "amount": 15152.0,
     "cap_reached": false,
     "entry_slots": 0,
     "free": 4,
@@ -124,15 +128,15 @@
    },
    "totals": {
     "cash": 300000.0,
-    "core": 62100.0,
+    "core": 62000.0,
     "other": 0.0,
-    "stocks": 16840.0,
-    "total": 378940.0
+    "stocks": 16800.0,
+    "total": 378800.0
    }
   },
   "ranking": [
    {
-    "close": 46.49813076809163,
+    "close": 46.526042206071466,
     "code": "2304",
     "line_distance": -0.008825651291565761,
     "name": "台光",
@@ -140,7 +144,7 @@
     "ratio": 1.06
    },
    {
-    "close": 46.49813076809163,
+    "close": 46.526042206071466,
     "code": "2301",
     "line_distance": -0.008825651291565761,
     "name": "光寶科",
@@ -148,7 +152,7 @@
     "ratio": 1.05
    },
    {
-    "close": 46.49813076809163,
+    "close": 46.526042206071466,
     "code": "2302",
     "line_distance": -0.008825651291565761,
     "name": "麗正",
@@ -156,7 +160,7 @@
     "ratio": 1.04
    },
    {
-    "close": 46.49813076809163,
+    "close": 46.526042206071466,
     "code": "2303",
     "line_distance": -0.008825651291565761,
     "name": "聯電",
@@ -164,15 +168,15 @@
     "ratio": 1.03
    },
    {
-    "close": 49.288018614177126,
+    "close": 49.317604738435755,
     "code": "2305",
-    "line_distance": 0.037255405981082346,
+    "line_distance": 0.039296428601158784,
     "name": "全友",
     "rank_pct": 50.0,
     "ratio": 1.02
    },
    {
-    "close": 46.49813076809163,
+    "close": 46.526042206071466,
     "code": "2401",
     "line_distance": -0.008825651291565761,
     "name": "凌陽",
@@ -180,15 +184,15 @@
     "ratio": 1.0
    },
    {
-    "close": 170.5,
+    "close": 167.5,
     "code": "1101",
-    "line_distance": 0.1277573833382939,
+    "line_distance": 0.11166417786626837,
     "name": "台泥",
     "rank_pct": 25.0,
     "ratio": 0.886384871716129
    },
    {
-    "close": 46.49813076809163,
+    "close": 46.526042206071466,
     "code": "2402",
     "line_distance": -0.008825651291565761,
     "name": "毅嘉",
@@ -1486,8 +1490,8 @@
    "backup": null,
    "changed_from_provisional": null,
    "current": {
-    "date": "2007-12-06",
-    "kind": "provisional"
+    "date": "2007-12-04",
+    "kind": "final"
    },
    "data_through": {
     "tpex": "2007-12-06",
@@ -1498,8 +1502,13 @@
     "dates": [],
     "lines": 0
    },
+   "latest": {
+    "date": "2007-12-06",
+    "kind": "provisional",
+    "next_session": "2007-12-07"
+   },
    "ledger": "ok",
-   "next_session": "2007-12-07",
+   "next_session": "2007-12-06",
    "ok": false,
    "open_items": 1,
    "problems": [
@@ -1564,8 +1573,8 @@
   "backup": null,
   "changed_from_provisional": null,
   "current": {
-   "date": "2007-12-06",
-   "kind": "provisional"
+   "date": "2007-12-04",
+   "kind": "final"
   },
   "data_through": {
    "tpex": "2007-12-06",
@@ -1576,8 +1585,13 @@
    "dates": [],
    "lines": 0
   },
+  "latest": {
+   "date": "2007-12-06",
+   "kind": "provisional",
+   "next_session": "2007-12-07"
+  },
   "ledger": "ok",
-  "next_session": "2007-12-07",
+  "next_session": "2007-12-06",
   "ok": false,
   "open_items": 1,
   "problems": [
@@ -1599,16 +1613,16 @@
   "actions": [],
   "allocation": {
    "after": {
-    "cash": 9.510876744259702e-06,
-    "core": 0.9555007212414866,
+    "cash": 0.000137430161691871,
+    "core": 0.9554620560609344,
     "other": 0.0,
-    "stocks": 0.044489767881769234
+    "stocks": 0.04440051377737371
    },
    "now": {
-    "cash": 0.7916820604845094,
-    "core": 0.16387818652029346,
+    "cash": 0.791974656810982,
+    "core": 0.16367476240760295,
     "other": 0.0,
-    "stocks": 0.04443975299519713
+    "stocks": 0.044350580781414996
    }
   },
   "candidates": [],
@@ -1616,31 +1630,31 @@
   "done": [],
   "est_cost": 426.0,
   "final": true,
-  "for_open": "2007-12-07",
+  "for_open": "2007-12-06",
   "format": 1,
   "has_sells": false,
   "issues": [],
   "items": [
    {
     "action": "buy",
-    "amount": 299570.4,
+    "amount": 299522.0,
     "basis": "rules.core",
     "code": "0050",
     "cost": 426,
     "id": "core",
     "level": "",
     "name": "元大台灣50",
-    "price": 62.1,
+    "price": 62.0,
     "reason": "proceeds",
     "sessions_left": null,
-    "shares": 4824,
-    "signal_date": "2007-12-06",
+    "shares": 4831,
+    "signal_date": "2007-12-04",
     "source": null,
     "tested": null
    }
   ],
-  "kind": "provisional",
-  "plan_date": "2007-12-06",
+  "kind": "final",
+  "plan_date": "2007-12-04",
   "provisional": false,
   "shaken_out_share": [
    0.4981994958588405,
@@ -1648,7 +1662,7 @@
   ],
   "skipped": [],
   "slots": {
-   "amount": 15157.6,
+   "amount": 15152.0,
    "entry_left": 0,
    "free": 4,
    "rebuy_left": 0

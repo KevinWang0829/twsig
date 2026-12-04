@@ -148,14 +148,17 @@ def test_evening_run_is_provisional_only(desk, tmp_path, monkeypatch):
     D1 = D[231]
     st = w.run(at(D1, "21:30"))
     assert st["ok"], st["problems"]
-    assert st["provisional"] == {"date": D1} and st["current"] == {"date": D1, "kind": "provisional"}
+    # the list to act on stays the newest final one; the provisional one gives only the newest prices
+    assert st["provisional"] == {"date": D1} and st["current"] == {"date": D[230], "kind": "final"}
+    assert st["latest"] == {"date": D1, "kind": "provisional", "next_session": D[232]}
     assert (w.day_dir(D1) / "provisional" / "plan.json").exists() and not (w.day_dir(D1) / "plan.json").exists()
     assert sorted(p.name for p in (w.day_dir(D1) / "provisional").iterdir()) == FILES
     assert D1 not in [x["date"] for x in w.day_lines()]
     assert D1 not in st["final"]["dates"]
     plan = json.loads((w.day_dir(D1) / "provisional" / "plan.json").read_text(encoding="utf-8"))
     assert plan["date"] == D1 and plan["provisional"] is True and plan["final"] is False
-    assert st["next_session"] == D[232]
+    assert st["next_session"] == D1
+    assert json.loads((w.home / "scorecard.json").read_text(encoding="utf-8"))["date"] == D1
 
 
 # Review Focus 5
@@ -165,11 +168,12 @@ def test_a_run_before_seven_does_not_finalise_yesterday(desk, tmp_path, monkeypa
     w = World(desk, tmp_path, monkeypatch, px=D1)
     st = w.run(at(next_day(D1), "01:00"))
     assert D1 not in st["final"]["dates"] and st["final"]["dates"] == [D[230]]
-    assert st["current"] == {"date": D1, "kind": "provisional"} and st["provisional"] == {"date": D1}
+    assert st["current"] == {"date": D[230], "kind": "final"} and st["provisional"] == {"date": D1}
+    assert st["latest"]["date"] == D1 and st["latest"]["kind"] == "provisional"
     prov = json.loads((w.day_dir(D1) / "provisional" / "plan.json").read_text(encoding="utf-8"))
     assert prov["provisional"] is False and prov["final"] is True        # complete, only not yet 07:00
     st = w.run(at(next_day(D1), "06:59"))
-    assert st["final"]["dates"] == [] and st["current"]["kind"] == "provisional"
+    assert st["final"]["dates"] == [] and st["current"] == {"date": D[230], "kind": "final"}
     st = w.run(at(next_day(D1), "07:00"))
     assert st["final"]["dates"] == [D1] and st["changed_from_provisional"] is False
     assert st["current"] == {"date": D1, "kind": "final"} and st["provisional"] is None
@@ -270,7 +274,9 @@ def test_otc_lag_stops_at_the_first_non_final_day_and_says_which_database(desk, 
     assert D[231] in p and "tpex" in p and D[230] in p and "not final" in p
     assert not w.day_dir(D[231]).exists()
     assert st["provisional"] == {"date": D[232]}
-    assert st["current"] == {"date": D[232], "kind": "provisional"}
+    # what is to be done waits for the complete data: the newest final list
+    assert st["current"] == {"date": D[230], "kind": "final"}
+    assert st["latest"]["date"] == D[232] and st["latest"]["kind"] == "provisional"
     assert st["data_through"] == {"twse": D[232], "tpex": D[230]}
 
 
@@ -517,7 +523,7 @@ def test_status_file_matches_the_return_value(desk, tmp_path, monkeypatch):
     st = w.run(at(D[231], "21:30"))
     assert json.loads((w.home / "status.json").read_text(encoding="utf-8")) == st
     assert set(st) == {"ok", "ran_at", "update", "ledger", "data_through", "final", "provisional", "current",
-                       "changed_from_provisional", "open_items", "awaiting_choice", "next_session", "superseded",
+                       "changed_from_provisional", "open_items", "awaiting_choice", "next_session", "latest", "superseded",
                        "backup", "scorecard", "problems"}
     assert st["superseded"] == []
 
@@ -557,29 +563,48 @@ def _closed(home, day, backfilled=False):
     notifylog.append(home / "log" / "notify.jsonl", [e], backfilled, written_on=next_day(day))
 
 
-def test_current_prefers_the_final_list_of_the_newest_day(tmp_path):
-    assert run.current(tmp_path) is None
+def test_latest_prefers_the_final_list_of_the_newest_day(tmp_path):
+    assert run.latest(tmp_path) is None
     day1 = tmp_path / "days" / "2026-12-01"
     (day1 / "provisional").mkdir(parents=True)
     (day1 / "plan.json").write_text("{}\n")
     (day1 / "provisional" / "plan.json").write_text("{}\n")
     # stored but not in the log: the provisional list
-    assert run.current(tmp_path) == {"date": "2026-12-01", "kind": "provisional", "dir": day1 / "provisional"}
+    assert run.latest(tmp_path) == {"date": "2026-12-01", "kind": "provisional", "dir": day1 / "provisional"}
     (day1 / "provisional" / "plan.json").unlink()
-    assert run.current(tmp_path) == {"date": "2026-12-01", "kind": "provisional", "dir": day1}
+    assert run.latest(tmp_path) == {"date": "2026-12-01", "kind": "provisional", "dir": day1}
     _closed(tmp_path, "2026-11-30", backfilled=True)              # a back-filled day line makes nothing final
-    assert run.current(tmp_path)["kind"] == "provisional"
+    assert run.latest(tmp_path)["kind"] == "provisional"
     _closed(tmp_path, "2026-12-01")
-    assert run.current(tmp_path) == {"date": "2026-12-01", "kind": "final", "dir": day1}
+    assert run.latest(tmp_path) == {"date": "2026-12-01", "kind": "final", "dir": day1}
     (tmp_path / "days" / "2026-12-02" / "provisional").mkdir(parents=True)
     (tmp_path / "days" / "2026-12-02" / "provisional" / "plan.json").write_text("{}\n")
-    assert run.current(tmp_path) == {"date": "2026-12-02", "kind": "provisional",
-                                     "dir": tmp_path / "days" / "2026-12-02" / "provisional"}
+    assert run.latest(tmp_path) == {"date": "2026-12-02", "kind": "provisional",
+                                    "dir": tmp_path / "days" / "2026-12-02" / "provisional"}
     log = tmp_path / "log" / "notify.jsonl"
     log.write_bytes(log.read_bytes() + b"damaged\n")                # a damaged log: no day is final, no raise
     (tmp_path / "days" / "2026-12-02" / "provisional" / "plan.json").unlink()
-    assert run.current(tmp_path) == {"date": "2026-12-01", "kind": "provisional", "dir": day1}
+    assert run.latest(tmp_path) == {"date": "2026-12-01", "kind": "provisional", "dir": day1}
     assert run.FINAL_HOUR == 7
+
+
+def test_current_is_the_newest_final_list_once_there_is_one(tmp_path):
+    assert run.current(tmp_path) is None
+    day1 = tmp_path / "days" / "2026-12-01"
+    (day1 / "provisional").mkdir(parents=True)
+    (day1 / "provisional" / "plan.json").write_text("{}\n")
+    # no final list yet: the newest one
+    assert run.current(tmp_path) == {"date": "2026-12-01", "kind": "provisional", "dir": day1 / "provisional"}
+    (day1 / "plan.json").write_text("{}\n")
+    _closed(tmp_path, "2026-12-01")
+    day2 = tmp_path / "days" / "2026-12-02"
+    (day2 / "provisional").mkdir(parents=True)
+    (day2 / "provisional" / "plan.json").write_text("{}\n")
+    (day2 / "plan.json").write_text("{}\n")                          # stored, not yet in the log
+    assert run.current(tmp_path) == {"date": "2026-12-01", "kind": "final", "dir": day1}
+    assert run.latest(tmp_path)["date"] == "2026-12-02"
+    _closed(tmp_path, "2026-12-02")
+    assert run.current(tmp_path) == {"date": "2026-12-02", "kind": "final", "dir": day2}
 
 
 def test_a_ledger_dated_after_the_list_day_is_reported(desk, tmp_path, monkeypatch):
@@ -1049,7 +1074,8 @@ def test_a_provisional_list_gets_its_scorecard_too(desk, tmp_path, monkeypatch):
     D = desk["D"]
     w = World(desk, tmp_path, monkeypatch, px=D[231], tw=D[230], tp=D[230])
     st = w.run(at(D[231], "21:30"))
-    assert st["current"] == {"date": D[231], "kind": "provisional"} and st["scorecard"] is True
+    assert st["latest"]["date"] == D[231] and st["latest"]["kind"] == "provisional" and st["scorecard"] is True
+    assert st["current"] == {"date": D[230], "kind": "final"}
     sc = _scorecard(w)
     assert sc["date"] == D[231] and sc["account"]["dates"][-1] == D[231]
 
@@ -1152,13 +1178,13 @@ def _same_but_the_scorecard(w, st, good):
     assert json.loads((w.home / "status.json").read_text(encoding="utf-8")) == st
     assert st["scorecard"] is False and len(_scorecard_lines(st)) == 1
     assert [p for p in st["problems"] if not p.startswith("the scorecard")] == good["problems"] == []
-    for k in ("current", "final", "provisional", "open_items", "awaiting_choice", "next_session", "ledger"):
+    for k in ("current", "final", "provisional", "open_items", "awaiting_choice", "next_session", "latest", "ledger"):
         assert st[k] == good[k], k
-    cur = st["current"]
-    d = w.day_dir(cur["date"]) if cur["kind"] == "final" else w.day_dir(cur["date"]) / "provisional"
+    new = st["latest"]                                   # the scorecard is the newest list's
+    d = w.day_dir(new["date"]) if new["kind"] == "final" else w.day_dir(new["date"]) / "provisional"
     assert (d / "plan.json").exists()
     assert anchor.check(w.log, w.anc) == [] and anchor.last(w.anc)["count"] == len(w.lines())
-    return cur["date"]
+    return new["date"]
 
 
 def test_a_scorecard_that_cannot_be_written_is_one_problem_and_the_run_goes_on(desk, tmp_path, monkeypatch):

@@ -417,6 +417,7 @@
     "dates": [],
     "lines": 0
    },
+   "latest": null,
    "ledger": "empty",
    "next_session": null,
    "ok": false,
@@ -455,6 +456,7 @@
    "dates": [],
    "lines": 0
   },
+  "latest": null,
   "ledger": "empty",
   "next_session": null,
   "ok": false,

@@ -99,7 +99,8 @@ test("trouble: every problem line is shown, the common ones in the app's words, 
     "the log has 1 lines, fewer than the 2 recorded on 2007-12-06T07:30+08:00",
   ]);
   assert.equal(vm.canRestart, true);
-  assert.equal(vm.title, "12月7日 週五 開盤");
+  // the list to act on is the newest final one (12/5, for the open of 12/6), not the provisional one of 12/6
+  assert.equal(vm.title, "12月6日 週四 開盤");
 });
 
 test("nodownload: the failed updates are problems with no list", () => {

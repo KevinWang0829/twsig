@@ -145,6 +145,10 @@
  "/api/day": {
   "date": "2008-01-01",
   "kind": "final",
+  "latest": {
+   "date": "2008-01-01",
+   "kind": "final"
+  },
   "plan": {
    "actions": [],
    "candidates": [
@@ -2147,6 +2151,11 @@
     ],
     "lines": 1
    },
+   "latest": {
+    "date": "2008-01-01",
+    "kind": "final",
+    "next_session": "2008-01-02"
+   },
    "ledger": "ok",
    "next_session": "2008-01-02",
    "ok": true,
@@ -2386,6 +2395,11 @@
     "2008-01-01"
    ],
    "lines": 1
+  },
+  "latest": {
+   "date": "2008-01-01",
+   "kind": "final",
+   "next_session": "2008-01-02"
   },
   "ledger": "ok",
   "next_session": "2008-01-02",

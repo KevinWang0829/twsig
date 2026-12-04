@@ -1,10 +1,12 @@
 """The daily run: update the data, catch up the missed days, make each day final from 07:00 Taipei time on the
 following calendar day, give a provisional list for the newest day, write the notification log and the anchor,
-and leave a status file. The shell calls it every evening, every morning, on wake and on launch.
+and leave a status file. The shell calls it every morning, and while the app is open from the evening time on, on
+wake and on launch. The provisional list gives the pages the newest prices (`home.latest`); what is to be done
+comes from the newest final list (`home.current`).
 
 Home folder: `ledger.jsonl`, `log/notify.jsonl`, `days/<date>/` (final files), `days/<date>/provisional/`,
 `days/<date>/superseded/<n>/` (stored files of a day the log never closed, set aside), `scorecard.json` (the
-scorecard of the current list, rewritten by every run that has one), `status.json`, `.lock`.
+scorecard of the newest list, rewritten by every run that has one), `status.json`, `.lock`.
 Nothing is repaired: a damaged ledger, log or anchor is reported in `problems` and no final file or log line is
 written. Every time comes from `now` (or the `clock` given with it), never from the machine's clock, so a run is
 reproducible.
@@ -23,7 +25,7 @@ from pathlib import Path
 from twsig import anchor, calendar, config, db, extra, fsutil, ledger, notifylog, panel, update
 from twsig import rules as rules_mod
 from twsig.daily import candidates, inputs as inputs_mod, plan as plan_mod, scorecard, series, state, view
-from twsig.daily.home import FILES, current, final_days as _final_days, is_final as _is_final, restart_point
+from twsig.daily.home import FILES, current, latest, final_days as _final_days, is_final as _is_final, restart_point
 from twsig.daily.home import record_problems, run_lock as _run_lock
 
 FINAL_HOUR = 7                    # a day is final no earlier than 07:00 Taipei time on the next calendar day
@@ -484,7 +486,7 @@ class _Run:
         return scorecard.account(events, panels, extra_value, first, day)
 
     def write_scorecard(self, events: list) -> bool:
-        """The run's last step before the status: write `scorecard.json` for the current list (`home.current`),
+        """The run's last step before the status: write `scorecard.json` for the newest list (`home.latest`),
         once, after the lists, the log, the anchor, the automatic picks and the backup. The record part comes
         from `record_problems`, the same check the run blocks on: with problems, only they are given. The items
         come from the plan files of the final days (`is_final`) up to that list's date, oldest first, and the
@@ -493,7 +495,7 @@ class _Run:
         file is left as it was, and the run goes on)."""
         day = None
         try:
-            cur = current(self.home)
+            cur = latest(self.home)
             if cur is None:
                 return False
             day = cur["date"]
@@ -549,7 +551,7 @@ def _status(ran_at, problems, **kw) -> dict:
            "data_through": {"twse": None, "tpex": None}, "final": {"dates": [], "backfilled": [], "lines": 0},
            "provisional": None,
            "current": None, "changed_from_provisional": None, "open_items": 0, "awaiting_choice": 0,
-           "next_session": None, "superseded": [], "backup": None, "scorecard": False,
+           "next_session": None, "latest": None, "superseded": [], "backup": None, "scorecard": False,
            "problems": list(problems)}
     out.update(kw)
     return out
@@ -625,17 +627,22 @@ def _work(r: _Run, do_update: bool, updater) -> dict:
 
 
 def _where(r: _Run, events) -> dict:
-    """current, open_items, awaiting_choice and next_session of the newest list; the items and the candidates
-    need the book (`events`). The next session is never before the run's Taipei date (`calendar.next_open`)."""
+    """current, open_items, awaiting_choice and next_session of the current list (`home.current`, the strategy);
+    the items and the candidates need the book (`events`). `latest`: {"date", "kind", "next_session"} of the newest
+    list (`home.latest`), whose prices the pages show. The next session is never before the run's Taipei date
+    (`calendar.next_open`)."""
     cur = current(r.home)
     if cur is None:
-        return {"current": None, "open_items": 0, "awaiting_choice": 0, "next_session": None}
+        return {"current": None, "open_items": 0, "awaiting_choice": 0, "next_session": None, "latest": None}
     today = update.taipei_today(r.now)
     try:
-        nxt = calendar.next_open(cur["date"], today, calendar.closed_days(config.TWSE_DB))
+        closed = calendar.closed_days(config.TWSE_DB)
     except sqlite3.Error as e:
         r.problems.append(f"the holiday table cannot be read ({e})")
-        nxt = calendar.next_open(cur["date"], today, set())
+        closed = set()
+    nxt = calendar.next_open(cur["date"], today, closed)
+    new = latest(r.home) or cur
+    newest = {"date": new["date"], "kind": new["kind"], "next_session": calendar.next_open(new["date"], today, closed)}
     items = awaiting = 0
     if events is not None:
         where = cur["dir"].relative_to(r.home) / "plan.json"
@@ -646,4 +653,4 @@ def _where(r: _Run, events) -> dict:
         except (OSError, ValueError, KeyError, TypeError) as e:
             r.problems.append(f"{where} cannot be read as a list ({type(e).__name__}: {' '.join(str(e).split())})")
     return {"current": {"date": cur["date"], "kind": cur["kind"]}, "open_items": items, "awaiting_choice": awaiting,
-            "next_session": nxt}
+            "next_session": nxt, "latest": newest}

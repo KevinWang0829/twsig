@@ -10,6 +10,18 @@ public struct Status: Codable, Equatable {
         }
     }
 
+    /// The newest list, whose prices the pages show: its day and the open after it.
+    public struct Latest: Codable, Equatable {
+        public var date: String?
+        public var kind: String?
+        public var next_session: String?
+        public init(date: String? = nil, kind: String? = nil, next_session: String? = nil) {
+            self.date = date
+            self.kind = kind
+            self.next_session = next_session
+        }
+    }
+
     public struct DayRef: Codable, Equatable {
         public var date: String?
         public init(date: String? = nil) { self.date = date }
@@ -26,13 +38,14 @@ public struct Status: Codable, Equatable {
     public var open_items: Int?
     public var awaiting_choice: Int?
     public var next_session: String?
+    public var latest: Latest?
     public var problems: [String]
 
     public init(ok: Bool? = nil, ran_at: String? = nil, update: [String: String]? = nil,
                 ledger: String? = nil, data_through: [String: String?]? = nil,
                 current: Current? = nil, provisional: DayRef? = nil,
                 changed_from_provisional: Bool? = nil, open_items: Int? = nil,
-                awaiting_choice: Int? = nil, next_session: String? = nil,
+                awaiting_choice: Int? = nil, next_session: String? = nil, latest: Latest? = nil,
                 problems: [String] = []) {
         self.ok = ok
         self.ran_at = ran_at
@@ -45,12 +58,13 @@ public struct Status: Codable, Equatable {
         self.open_items = open_items
         self.awaiting_choice = awaiting_choice
         self.next_session = next_session
+        self.latest = latest
         self.problems = problems
     }
 
     private enum CodingKeys: String, CodingKey {
         case ok, ran_at, update, ledger, data_through, current, provisional
-        case changed_from_provisional, open_items, awaiting_choice, next_session, problems
+        case changed_from_provisional, open_items, awaiting_choice, next_session, latest, problems
     }
 
     public init(from decoder: Decoder) throws {
@@ -66,6 +80,7 @@ public struct Status: Codable, Equatable {
         open_items = try c.decodeIfPresent(Int.self, forKey: .open_items)
         awaiting_choice = try c.decodeIfPresent(Int.self, forKey: .awaiting_choice)
         next_session = try c.decodeIfPresent(String.self, forKey: .next_session)
+        latest = try c.decodeIfPresent(Latest.self, forKey: .latest)
         problems = try c.decodeIfPresent([String].self, forKey: .problems) ?? []
     }
 

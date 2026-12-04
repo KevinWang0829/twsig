@@ -399,7 +399,8 @@ def test_a_day_at_the_restart_point_needs_all_five_files_to_be_final(h):
     assert not home_mod.is_final(h.home, h.D2, set(), h.D3) and home_mod.is_final(h.home, h.D1, set(), h.D3)
     assert run.current(h.home)["kind"] == "final"
     (h.day_dir(h.D3) / "ranking.json").unlink()
-    assert run.current(h.home) == {"date": h.D3, "kind": "provisional", "dir": h.day_dir(h.D3)}
+    assert run.latest(h.home) == {"date": h.D3, "kind": "provisional", "dir": h.day_dir(h.D3)}
+    assert run.current(h.home) == {"date": h.D1, "kind": "final", "dir": h.day_dir(h.D1)}   # the newest final list
 
 
 # ---- states that only look like a restart that stopped halfway: a full restart records what is wrong now

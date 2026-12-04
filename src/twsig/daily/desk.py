@@ -148,37 +148,53 @@ def book(home, asof=None) -> dict:
 
 
 def day(home) -> "dict | None":
-    """The current list as three files: {"date", "kind", "state", "plan", "ranking"}; None when there is none. A
-    file of the list that cannot be read is a refusal."""
+    """The current list's plan and ranking (`home.current`, what is to be done) and the newest list's state
+    (`home.latest`, the newest prices): {"date", "kind", "state", "plan", "ranking", "latest": {"date", "kind"}};
+    "date" and "kind" are the current list's, "latest" the newest list's (the state's). None when there is no list.
+    A file that cannot be read is a refusal."""
     cur = _current(home)
     if cur is None:
         return None
     p, folder, kind = cur
-    return {"date": p["date"], "kind": kind, "state": _read_json(folder / "state.json"), "plan": p,
-            "ranking": _read_json(folder / "ranking.json")}
+    new = home_mod.latest(home)
+    state_dir = folder if new is None else new["dir"]
+    newest = {"date": p["date"], "kind": kind} if new is None else {"date": new["date"], "kind": new["kind"]}
+    return {"date": p["date"], "kind": kind, "state": _read_json(state_dir / "state.json"), "plan": p,
+            "ranking": _read_json(folder / "ranking.json"), "latest": newest}
 
 
 CHART_SESSIONS = 250      # `series.one`'s window
 CHART_MARGIN = 150        # sessions read before it: the 60-session line's 59 and a margin
 
 
+def _series_rows(folder: Path) -> dict:
+    doc = _read_json(folder / "series.json")
+    rows = doc.get("series") if isinstance(doc, dict) else None
+    if not isinstance(rows, dict):
+        raise Refused([f"{folder / 'series.json'} cannot be read as chart series"])
+    return rows
+
+
 def series(home, code: str) -> "dict | None":
-    """`code`'s entry of the current list's `series.json`; else, when `code` is a row of the list's `ranking.json`
-    (a list of rows; its stocks are not stored), its series computed now from the listed database as of the list's date
+    """`code`'s chart to the newest prices: its entry of the newest list's `series.json` (`home.latest`), else of the
+    current list's; else, when `code` is a row of a ranking of the two (`ranking.json`: a list of rows; its stocks
+    are not stored), its series computed now from the listed database as of the newest list's date
     (`ranking_series`); None without a list or for any other code."""
     cur = _current(home)
     if cur is None:
         return None
-    doc = _read_json(cur[1] / "series.json")
-    rows = doc.get("series") if isinstance(doc, dict) else None
-    if not isinstance(rows, dict):
-        raise Refused([f"{cur[1] / 'series.json'} cannot be read as chart series"])
-    if code in rows:
-        return rows[code]
-    ranking = _read_json(cur[1] / "ranking.json")
-    if not isinstance(ranking, list) or not any(isinstance(r, dict) and r.get("code") == code for r in ranking):
-        return None
-    return ranking_series(code, cur[0]["date"], cur[0].get("provisional") is True)
+    new = home_mod.latest(home)
+    folders = [cur[1]] if new is None or new["dir"] == cur[1] else [new["dir"], cur[1]]
+    for folder in folders:
+        rows = _series_rows(folder)
+        if code in rows:
+            return rows[code]
+    for folder in folders:
+        ranking = _read_json(folder / "ranking.json")
+        if isinstance(ranking, list) and any(isinstance(r, dict) and r.get("code") == code for r in ranking):
+            plan = cur[0] if len(folders) == 1 else _read_json(new["dir"] / "plan.json")
+            return ranking_series(code, plan["date"], plan.get("provisional") is True)
+    return None
 
 
 def ranking_series(code: str, date: str, provisional: bool = False) -> "dict | None":
@@ -211,14 +227,14 @@ MARKET_SESSIONS = 250     # `market_series`'s window, the same as a stock's char
 
 def market_series(home) -> "dict | None":
     """The market's chart: the total-return index (`config.TR_INDEX`) over the last `MARKET_SESSIONS` sessions up
-    to the current list's date, and its 200-session mean (the line `signals.shock.table`'s `above200` compares it
+    to the newest list's date (`home.latest`), and its 200-session mean (the line `signals.shock.table`'s `above200` compares it
     with; None while fewer than 200 sessions precede a day): {"date", "dates", "price", "line"}. Read from the listed
     database only, the way the daily state reads the index (`panel.load_index` as of the list's date). None without
     a list, when the database is missing or cannot be read, or when it has no index session by that date."""
-    cur = _current(home)
-    if cur is None:
+    new = home_mod.latest(home)
+    if new is None:
         return None
-    date = cur[0]["date"]
+    date = new["date"]
     path = Path(config.TWSE_DB)
     if not path.exists():
         return None

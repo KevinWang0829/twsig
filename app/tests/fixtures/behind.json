@@ -75,6 +75,10 @@
  "/api/day": {
   "date": "2007-10-29",
   "kind": "provisional",
+  "latest": {
+   "date": "2007-10-29",
+   "kind": "provisional"
+  },
   "plan": {
    "actions": [],
    "candidates": [],
@@ -1513,6 +1517,11 @@
     "dates": [],
     "lines": 2
    },
+   "latest": {
+    "date": "2007-10-29",
+    "kind": "provisional",
+    "next_session": "2007-10-30"
+   },
    "ledger": "ok",
    "next_session": "2007-10-30",
    "ok": true,
@@ -1588,6 +1597,11 @@
    ],
    "dates": [],
    "lines": 2
+  },
+  "latest": {
+   "date": "2007-10-29",
+   "kind": "provisional",
+   "next_session": "2007-10-30"
   },
   "ledger": "ok",
   "next_session": "2007-10-30",

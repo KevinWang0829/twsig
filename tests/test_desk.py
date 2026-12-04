@@ -212,13 +212,38 @@ def desk_world(tmp_path, monkeypatch):
 
 def test_day_and_series_read_the_current_list(desk_world, tmp_path):
     d = desk.day(desk_world)
-    assert set(d) == {"date", "kind", "state", "plan", "ranking"}
+    assert set(d) == {"date", "kind", "state", "plan", "ranking", "latest"}
     assert (d["date"], d["kind"], d["state"], d["ranking"]) == (LIST_DAY, "provisional", {"state": 1},
                                                               {"ranking": 2})
+    assert d["latest"] == {"date": LIST_DAY, "kind": "provisional"}
     assert d["plan"]["slots"]["amount"] == PLAN["slots"]["amount"]
     assert desk.series(desk_world, "2327") == {"code": "2327"}
     assert desk.series(desk_world, "9999") is None
     assert desk.day(tmp_path / "nowhere") is None and desk.series(tmp_path / "nowhere", "2327") is None
+
+
+def test_the_plan_is_the_final_lists_and_the_prices_the_newest(desk_world):
+    from twsig import notifylog
+    # the list day made final (its day line), then a newer provisional list with newer prices
+    e = notifylog.day_entry({"date": LIST_DAY, "market": {"index_close": 1.0}, "rules_version": "v"}, 0,
+                            {"inputs_sha256": None, "state_sha256": None, "plan_sha256": None},
+                            "2026-11-28T07:00+08:00", None)
+    (desk_world / "log").mkdir(exist_ok=True)
+    notifylog.append(desk_world / "log" / "notify.jsonl", [e], False, written_on="2026-11-28")
+    new = desk_world / "days" / "2026-11-30" / "provisional"
+    new.mkdir(parents=True)
+    (new / "plan.json").write_text(json.dumps({**PLAN, "date": "2026-11-30"}), encoding="utf-8")
+    (new / "state.json").write_text('{"state": 3}\n', encoding="utf-8")
+    (new / "ranking.json").write_text('{"ranking": 4}\n', encoding="utf-8")
+    (new / "series.json").write_text(json.dumps({"date": "2026-11-30", "series": {"2330": {"code": "2330"}}}),
+                                     encoding="utf-8")
+    d = desk.day(desk_world)
+    assert (d["date"], d["kind"], d["ranking"], d["plan"]["date"]) == (LIST_DAY, "final", {"ranking": 2}, LIST_DAY)
+    assert d["state"] == {"state": 3} and d["latest"] == {"date": "2026-11-30", "kind": "provisional"}
+    assert desk.view(desk_world, NOW)["plan_date"] == LIST_DAY
+    # a chart from the newest list's series first, else from the list's
+    assert desk.series(desk_world, "2330") == {"code": "2330"}
+    assert desk.series(desk_world, "2327") == {"code": "2327"}
 
 
 def test_day_names_the_file_it_cannot_read(desk_world):

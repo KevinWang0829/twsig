@@ -18,7 +18,9 @@ public enum RunRule {
         if let due = slots.max(), ranAt < due { return .run("due") }
 
         let eveningPassed = Taipei.date(day: today, times.evening).map { now >= $0 } ?? false
-        let expected = status.next_session.map { $0 <= today } ?? false
+        // the newest prices are behind when the open after the newest list is due (the current list, what is to
+        // be done, stays a day behind until the morning)
+        let expected = (status.latest?.next_session ?? status.next_session).map { $0 <= today } ?? false
         let stale = status.updateFailed || (expected && eveningPassed)
         if stale {
             return now.timeIntervalSince(ranAt) >= retryGap ? .run("retry") : .skip("wait")
