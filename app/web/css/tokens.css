@@ -33,6 +33,9 @@
   --space-24: 96px;
 
   --radius-s: 8px;
+  /* motion: the Today band's fold (a quick start, a long soft landing) */
+  --fold-time: 360ms;
+  --fold-ease: cubic-bezier(0.32, 0.72, 0, 1);
   --radius-m: 16px;
   --radius-l: 24px;
   --radius-xl: 40px;

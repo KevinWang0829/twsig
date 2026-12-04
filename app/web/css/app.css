@@ -297,11 +297,41 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
 .today { display: flex; flex-direction: column; }
 .today section { min-width: 0; }
 .today-panes, .today-main { min-width: 0; }
+/* On the Today page the page itself does not scroll: the band stands above the panes, and the main pane and the
+   inspector scroll each on its own under it. Once the main pane leaves its top the band folds to one line
+   (.acct-mini) in one eased motion, and unfolds when it is back at the top (pages/today.js panes). */
+#page:has(> .today) { overflow: hidden; padding-bottom: 0; }
+#page > .today { height: 100%; }
+#page > .today > .t-account { flex: none; }
+#page > .today > .today-panes { position: relative; flex: 1 1 auto; min-height: 0; }
+/* no scroll anchoring: the fold changes the panes' height, and an anchoring browser would move the scroll in answer */
+.today-main, .today-insp { height: 100%; overflow-y: auto; overflow-anchor: none; overscroll-behavior: contain; padding-bottom: var(--space-24); }
+/* behind a dialog the panes do not scroll either */
+body.modal-open .today-main, body.modal-open .today-insp { overflow-y: hidden; }
 
 /* The account band: the value (the page's one large figure, a link to the Scorecard) with its gap to 0050 under
    it, the money's make-up as one bar with its key, and the chart of the account against 0050. In a window the value
    is at the left and the make-up at the right of one line, the chart under them across the width. */
-.t-account { display: flex; flex-direction: column; row-gap: var(--space-6); padding: var(--space-8) 0; border-bottom: 1px solid var(--hairline); }
+.t-account { position: relative; overflow: hidden; border-bottom: 1px solid var(--hairline); }
+/* the fold: the band's height, its moving parts and the chart's roll-up share one duration and one easing */
+.t-account { transition: height var(--fold-time) var(--fold-ease); }
+.acct-full .acct-label, .acct-value, .acct-full .acct-gap, .acct-mix .share-bar, .acct-mix .mix-key { transition: transform var(--fold-time) var(--fold-ease); }
+.acct-chart { transition: clip-path var(--fold-time) var(--fold-ease); }
+.t-account.still, .t-account.still * { transition: none; }
+@media (prefers-reduced-motion: reduce) { .t-account, .t-account * { transition: none; } }
+.acct-full { display: flex; flex-direction: column; row-gap: var(--space-6); padding: var(--space-8) 0; }
+/* the folded band's one line: the value, its gap to 0050 and the make-up. It is never seen: the band's own parts move
+   to where their twins stand here as the band folds (pages/today.js panes), so they keep their origin at top left */
+.acct-mini { position: absolute; top: 0; left: 0; right: 0; height: 56px; display: flex; align-items: center; column-gap: var(--space-8); min-width: 0; visibility: hidden; white-space: nowrap; }
+.mini-value { display: flex; align-items: baseline; column-gap: var(--space-3); }
+.mini-figure { font-size: 18px; line-height: 24px; font-weight: 600; }
+.acct-full .acct-label, .acct-value, .acct-full .acct-gap, .acct-mix .share-bar, .acct-mix .mix-key { transform-origin: 0 0; }
+/* the key is as wide as its words, so that its move keeps the words' size */
+.acct-mix .mix-key { width: fit-content; max-width: 100%; }
+.acct-mini .acct-gap { margin-top: 0; font-size: 14px; }
+.mini-mix { display: flex; align-items: center; column-gap: var(--space-4); min-width: 0; overflow: hidden; }
+.mini-mix .share-bar { flex: none; width: 120px; }
+.mini-mix .mix-key { flex-wrap: nowrap; margin-top: 0; }
 .acct-top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-6) var(--space-8); min-width: 0; }
 .acct-figure { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; border-radius: var(--radius-s); }
 .acct-label { font-size: 14px; line-height: 20px; color: var(--text-secondary); }
@@ -362,18 +392,18 @@ h2 { font-size: 16px; line-height: 24px; font-weight: 600; margin: var(--space-1
 
 @media (min-width: 1440px) {
   /* the band: the value over the make-up at the left, the chart at the right */
-  .t-account.charted { display: grid; grid-template-columns: 400px minmax(0, 1fr); column-gap: var(--space-12); align-items: start; }
+  .acct-full.charted { display: grid; grid-template-columns: 400px minmax(0, 1fr); column-gap: var(--space-12); align-items: start; }
   .acct-chart { align-self: end; }
   .acct-top { display: block; max-width: 400px; }
   .acct-figure { display: inline-flex; }
   .acct-figure + .acct-mix { margin-top: var(--space-6); }
   .acct-plot { height: 152px; }
-  /* the main pane and the inspector, a 432px column that stays in view while the main pane scrolls; the hairline
-     between them runs the height of the taller of the two */
-  .today-panes { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 432px; align-items: start; }
+  /* the main pane and the inspector, a 432px column, each scrolling on its own; the hairline between them runs the
+     page's height */
+  .today-panes { display: grid; grid-template-columns: minmax(0, 1fr) 432px; }
   .today-panes::before { content: ""; position: absolute; top: 0; bottom: 0; right: 432px; width: 1px; background: var(--hairline); }
   .today-main { padding-right: var(--space-12); }
-  .today-insp { position: sticky; top: 0; min-width: 0; padding: 0 0 var(--space-8) var(--space-12); }
+  .today-insp { min-width: 0; padding-left: var(--space-12); }
   /* the main pane is as wide as a small window's page: its rows are laid out as there (the list's actions behind
      the more button, the candidates' columns closer) */
   .today .list { grid-template-columns: 48px 152px 80px 104px minmax(0, 1fr) 24px; }

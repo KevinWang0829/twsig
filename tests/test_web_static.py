@@ -389,24 +389,32 @@ def test_today_is_one_column_in_a_window_and_two_panes_in_a_wide_one():
     # in a window: one column, no panes side by side, nothing sticky
     assert rule(base, ".today").get("display") == "flex" and rule(base, ".today").get("flex-direction") == "column"
     assert not {"display", "grid-template-columns"} & set(rule(base, ".today-panes"))
-    assert rule(base, ".today-insp") == {} and "sticky" not in base
+    assert "sticky" not in base
+    # the page itself does not scroll on Today: the band stands above the panes, each pane scrolls on its own, and
+    # the panes take the height the band leaves
+    assert rule(base, "#page:has(> .today)") == {"overflow": "hidden", "padding-bottom": "0"}
+    assert rule(base, "#page > .today").get("height") == "100%" and rule(base, "#page > .today > .t-account").get("flex") == "none"
+    panes = rule(base, "#page > .today > .today-panes")
+    assert (panes.get("position"), panes.get("flex"), panes.get("min-height")) == ("relative", "1 1 auto", "0")
+    for pane in (".today-main", ".today-insp"):
+        r = rule(base, pane)
+        assert (r.get("height"), r.get("overflow-y"), r.get("overflow-anchor")) == ("100%", "auto", "none"), pane
+        assert rule(base, f"body.modal-open {pane}").get("overflow-y") == "hidden", pane
     # the page in its order of importance: the account band, the list, what waits, the candidates, the market strip
     # of a window, and the inspector beside the main pane
-    marks = ('"t-account charted"', 'class: "today-panes"', 'class: "today-main"', 'section("list", ', 'section("actions", ',
+    marks = ('class: "t-account"', 'class: "today-panes"', 'class: "today-main"', 'section("list", ', 'section("actions", ',
              'section("slots", ', 'section("market", ', "page.aside));")
     places = [js.index(m) for m in marks]
     assert places == sorted(places), places
-    # in a wide window: the main pane and a 432px inspector, separated by one hairline as high as the taller of them
+    # in a wide window: the main pane and a 432px inspector, separated by one hairline the panes' height
     panes = rule(wide, ".today-panes")
     assert panes.get("display") == "grid" and panes.get("grid-template-columns") == "minmax(0, 1fr) 432px"
-    assert panes.get("align-items") == "start" and panes.get("position") == "relative"
     line = rule(wide, ".today-panes::before")
     assert (line.get("position"), line.get("top"), line.get("bottom"), line.get("right"), line.get("width")) == ("absolute", "0", "0", "432px", "1px")
     assert line.get("background") == "var(--hairline)"
-    # the inspector stays in view while the page (the one element that scrolls) moves the main pane
+    # the inspector scrolls on its own (the base rule): nothing in the wide block makes it sticky or limits it
     insp = rule(wide, ".today-insp")
-    assert insp.get("position") == "sticky" and insp.get("top") == "0"
-    assert not {"overflow", "overflow-y", "height", "max-height"} & set(insp)
+    assert "position" not in insp and not {"overflow", "overflow-y", "height", "max-height"} & set(insp)
     # the page chooses the layout by the same breakpoint as the stylesheet, and draws again when it is crossed
     assert 'const WIDE = "(min-width: 1440px)";' in js
     assert "matchMedia(WIDE).matches" in js and 'matchMedia(WIDE).addEventListener("change"' in js
@@ -433,7 +441,7 @@ def test_the_account_band_leads_the_today_page():
     assert top.get("display") == "flex" and top.get("justify-content") == "space-between"
     assert rule(base, ".acct-plot").get("height") == "120px"
     # a wide window: the value over the make-up in a 400px column, the chart at the right, 152px high
-    assert rule(wide, ".t-account.charted").get("grid-template-columns") == "400px minmax(0, 1fr)"
+    assert rule(wide, ".acct-full.charted").get("grid-template-columns") == "400px minmax(0, 1fr)"
     assert rule(wide, ".acct-top").get("display") == "block" and rule(wide, ".acct-plot").get("height") == "152px"
     # the gap: red ahead, green behind (the Taiwan convention), no colour of its own otherwise
     assert rule(base, ".gap.ahead").get("color") == "var(--buy)" and rule(base, ".gap.behind").get("color") == "var(--sell)"
@@ -809,11 +817,15 @@ def test_marks_are_never_cut_or_ellipsized():
     # a name may ellipsize (it has a title); a mark, a code and the kind word with 未測 may not (ruling R23)
     # the one exception is the page that scrolls (and its lock behind a dialog): it cuts nothing, what does not fit
     # is reached by scrolling; it may set overflow-y and no other clipping property
+    # Today's page does not scroll at all (it holds the band and the two panes, which scroll themselves)
     scroller = {"#page", "body.modal-open #page"}
+    still = {"#page:has(> .today)"}
     found = clipping_marks((WEB / "css" / "app.css").read_text(encoding="utf-8"))
-    assert [s for s in found if s not in scroller] == []
+    assert [s for s in found if s not in scroller | still] == []
     for sel in scroller:
         assert not {"overflow", "overflow-x", "text-overflow", "white-space"} & set(rule(code(WEB / "css" / "app.css"), sel)), sel
+    for sel in still:
+        assert rule(code(WEB / "css" / "app.css"), sel).get("overflow") == "hidden", sel
     cand = (WEB / "js/pages/candidate-rows.js").read_text(encoding="utf-8")
     assert 'cell(c.kindLabel, "kind")' in cand
 

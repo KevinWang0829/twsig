@@ -205,6 +205,8 @@ function select(key, byKey = false) {
   if (page.form && page.form.busy) return;
   page.sel = key;
   page.form = null;
+  scrolled.insp = 0;
+  if (page.aside) page.aside.scrollTop = 0;
   for (const row of page.el.querySelectorAll("[data-sel]")) row.setAttribute("aria-selected", row.dataset.sel === key ? "true" : "false");
   drawInspector();
   if (byKey && key !== null) {
@@ -229,6 +231,7 @@ function watch() {
   if (page.watching) return;
   page.watching = true;
   document.addEventListener("keydown", onKey);
+  window.addEventListener("hashchange", () => { scrolled.main = 0; scrolled.insp = 0; });
   if (typeof matchMedia !== "function") return;
   matchMedia(WIDE).addEventListener("change", () => {
     if (!page.el || !page.el.isConnected || !page.vm) return;
@@ -246,16 +249,122 @@ function isWide() {
 function accountBand(vm) {
   const a = vm.account;
   if (!a.shown && !a.mix) return null;
+  const gap = () => (a.gap ? h("span", { class: "acct-gap" }, h("span", { class: "acct-versus" }, S.gap),
+    h("span", { class: `gap ${a.gap.side}` }, a.gap.amount), h("span", { class: `gap ${a.gap.side}` }, a.gap.pct)) : null);
   const figure = a.shown
     ? h("a", { class: "acct-figure", href: "#/scorecard", "data-key": "account" },
-      h("span", { class: "acct-label" }, W.accountValue),
-      h("span", { class: "acct-value" }, a.value),
-      a.gap ? h("span", { class: "acct-gap" }, h("span", { class: "acct-versus" }, S.gap),
-        h("span", { class: `gap ${a.gap.side}` }, a.gap.amount), h("span", { class: `gap ${a.gap.side}` }, a.gap.pct)) : null)
+      h("span", { class: "acct-label" }, W.accountValue), h("span", { class: "acct-value" }, a.value), gap())
     : null;
   const mix = a.mix ? h("div", { class: "acct-mix" }, mixBar(a.mix, W.mix.now), mixKey(a.mix)) : null;
   const chart = a.shown && a.hasChart ? h("div", { class: "acct-chart" }, h("div", { class: "acct-plot", "data-chart": "account" })) : null;
-  return [h("div", { class: "acct-top" }, figure, mix), chart];
+  // the folded band's one line, never seen: where each part of the band goes when the band folds (panes)
+  const mini = h("div", { class: "acct-mini", "aria-hidden": "true" },
+    a.shown ? h("span", { class: "mini-value" },
+      h("span", { class: "acct-label" }, W.accountValue), h("span", { class: "mini-figure" }, a.value)) : null,
+    a.shown ? gap() : null,
+    a.mix ? h("div", { class: "mini-mix" }, mixBar(a.mix, W.mix.now), mixKey(a.mix)) : null);
+  return [h("div", { class: chart ? "acct-full charted" : "acct-full" }, h("div", { class: "acct-top" }, figure, mix), chart), mini];
+}
+
+// ---- the panes: each scrolls on its own; the band folds into one line once the main pane leaves its top
+
+// The folded band's height: one 24px line with 16px above and below, and the band's hairline.
+const FOLDED = 57;
+// How far the main pane scrolls before the band folds; it unfolds when the main pane is back at its top.
+const FOLD_AT = 24;
+
+// The parts of the band that move into the folded line, each to where its twin in `.acct-mini` stands; text keeps
+// its proportions, the bar does not.
+const MOVES = [
+  [".acct-figure .acct-label", ".mini-value .acct-label", true],
+  [".acct-value", ".mini-figure", true],
+  [".acct-figure .acct-gap", ".acct-mini .acct-gap", true],
+  [".acct-mix .share-bar", ".mini-mix .share-bar", false],
+  [".acct-mix .mix-key", ".mini-mix .mix-key", true],
+];
+
+// What the main pane and the inspector had scrolled to, kept across a re-read and a change of layout; a visit to
+// another page starts this one at the top again.
+const scrolled = { main: 0, insp: 0 };
+
+// The band stands above the panes. When the main pane scrolls past FOLD_AT the band folds, as one eased motion of
+// its own (app.css): it shrinks to one line while the value, its gap, the make-up's bar and key move and shrink into
+// that line and the chart rolls up from its foot; the panes grow into the room it leaves. Back at the top, it
+// unfolds the same way. The inspector's scroll moves nothing else. Returns the stop function.
+function panes(el) {
+  const band = el.querySelector(".t-account");
+  const main = el.querySelector(".today-main");
+  const aside = el.querySelector(".today-insp");
+  const full = band ? band.querySelector(".acct-full") : null;
+  const mini = band ? band.querySelector(".acct-mini") : null;
+  const chart = band ? band.querySelector(".acct-chart") : null;
+  let fullHeight = 0;
+  let moves = [];
+  let folded = false;
+  const show = () => {
+    band.style.height = `${folded ? FOLDED : fullHeight}px`;
+    for (const m of moves) m.el.style.transform = folded ? `translate(${m.dx}px, ${m.dy}px) scale(${m.sx}, ${m.sy})` : "";
+    if (chart) chart.style.clipPath = folded ? "inset(0 0 100% 0)" : "inset(0 0 0 0)";
+  };
+  // where each moving part stands unmoved and where it goes, from the band's layout as it is now (without motion)
+  const measure = () => {
+    if (!band) return;
+    band.classList.add("still");
+    for (const m of moves) m.el.style.transform = "";
+    fullHeight = full.offsetHeight + 1;
+    moves = MOVES.map(([from, to, even]) => {
+      const a = full.querySelector(from);
+      const b = mini.querySelector(to);
+      if (!a || !b) return null;
+      const r = a.getBoundingClientRect();
+      const t = b.getBoundingClientRect();
+      if (!r.width || !r.height) return null;
+      const sx = t.width / r.width;
+      return { el: a, dx: t.left - r.left, dy: t.top - r.top, sx, sy: even ? sx : t.height / r.height };
+    }).filter(Boolean);
+    show();
+    void band.offsetHeight;                // the still state is laid out before motion is allowed again
+    band.classList.remove("still");
+  };
+  // the fold gives the pane the band's room back; a pane that would then scroll less than it has now gets that much
+  // more room at its foot, so the fold never moves its scroll
+  const setFolded = (on) => {
+    const at = main.scrollTop;
+    const left = main.scrollHeight - main.clientHeight - (fullHeight - FOLDED);
+    main.style.paddingBottom = on && left < at ? `calc(var(--space-24) + ${at - left}px)` : "";
+    folded = on;
+    show();
+  };
+  const onMain = () => {
+    scrolled.main = main.scrollTop;
+    if (!band) return;
+    if (!folded && main.scrollTop > FOLD_AT) setFolded(true);
+    else if (folded && main.scrollTop <= 0) setFolded(false);
+  };
+  const onAside = () => { scrolled.insp = aside.scrollTop; };
+  measure();
+  main.scrollTop = scrolled.main;
+  if (aside) aside.scrollTop = scrolled.insp;
+  if (band && main.scrollTop > FOLD_AT) {   // drawn again where it was: folded at once, without motion
+    band.classList.add("still");
+    setFolded(true);
+    void band.offsetHeight;
+    band.classList.remove("still");
+  }
+  main.addEventListener("scroll", onMain, { passive: true });
+  if (aside) aside.addEventListener("scroll", onAside, { passive: true });
+  // the band's own size changes (the chart drawn, the window's width): measured again, unless it is folded, when
+  // its parts are where they should be until it unfolds
+  const seen = band && typeof ResizeObserver === "function" ? new ResizeObserver(() => { if (!folded) measure(); }) : null;
+  if (seen) {
+    seen.observe(full);
+    seen.observe(band.parentElement);
+  }
+  return () => {
+    main.removeEventListener("scroll", onMain);
+    if (aside) aside.removeEventListener("scroll", onAside);
+    if (seen) seen.disconnect();
+  };
 }
 
 // ---- B. the main pane
@@ -546,7 +655,7 @@ export function render(root, vm, app) {
   page.aside = page.wide ? h("aside", { class: "today-insp", "aria-label": W.inspector }) : null;
   const band = accountBand(vm);
   page.el = h("div", { class: "today" },
-    band ? h("section", { class: vm.account.shown && vm.account.hasChart ? "t-account charted" : "t-account" }, band) : null,
+    band ? h("section", { class: "t-account" }, band) : null,
     h("div", { class: "today-panes" },
       h("div", { class: "today-main" },
         section("list", listSection(vm)),
@@ -557,5 +666,6 @@ export function render(root, vm, app) {
   root.append(page.el);
   const account = page.el.querySelector('[data-chart="account"]');
   if (account) page.stop.push(plot(account, vm.account.chart, S.chartLabel, [S.legend.value, W.allocation.core], { gap: true }));
+  page.stop.push(panes(page.el));
   drawInspector();
 }
