@@ -64,6 +64,15 @@ def test_duplicate_keeps_the_longer_period():
     assert row == [("2026-06-29", "8024", "disposition", "2026-06-30", "2026-07-20", row[0][5])]
 
 
+def test_a_starred_announcement_date_is_read():
+    # TWSE marks some disposition rows with a leading "*" on the announcement date ('*115/12/04')
+    p = load("twse_punish_202606.json")
+    c = p["fields"].index("公布日期")
+    plain = notices.parse("twse", "disposition", p, JUNE)
+    p["data"][0][c] = "*" + p["data"][0][c]
+    assert notices.parse("twse", "disposition", p, JUNE) == plain
+
+
 def test_bad_date_formats_are_rejected():
     p = load("twse_notice_202606.json")
     p["data"][0][5] = "2026-06-03"

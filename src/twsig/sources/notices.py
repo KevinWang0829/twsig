@@ -43,8 +43,10 @@ def url(market: str, kind: str, start: str, end: str) -> str:
 
 
 def _iso(text: str) -> str:
-    """ROC date '115/06/03' or '115.06.03' -> '2026-06-03'; anything else is an error."""
-    m = _DATE.fullmatch(str(text).strip())
+    """ROC date '115/06/03' or '115.06.03' -> '2026-06-03'; anything else is an error.
+
+    A leading '*' (TWSE marks some disposition announcements with it) is ignored."""
+    m = _DATE.fullmatch(str(text).strip().lstrip("*"))
     if m is None:
         raise ValueError(f"unrecognised notice date {str(text)[:30]!r}")
     y, mo, d = int(m.group(1)) + 1911, int(m.group(2)), int(m.group(3))
