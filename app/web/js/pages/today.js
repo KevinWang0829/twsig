@@ -332,7 +332,14 @@ function panes(el) {
         continue;
       }
       const sx = t.width / r.width;
-      moves.push({ el: a, dx: t.left - r.left, dy: t.top - r.top, sx, sy: even ? sx : t.height / r.height });
+      const sy = t.height / r.height;
+      // a part kept in shape whose own shape differs from its twin's (the key on two lines, its twin on one) cannot
+      // move there without being stretched: it rolls up instead
+      if (even && Math.abs(sy - sx) > 0.25 * sx) {
+        drops.push(a);
+        continue;
+      }
+      moves.push({ el: a, dx: t.left - r.left, dy: t.top - r.top, sx, sy: even ? sx : sy });
     }
     show();
     void band.offsetHeight;                // the still state is laid out before motion is allowed again
