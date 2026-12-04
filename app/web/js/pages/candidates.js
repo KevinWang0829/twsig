@@ -1,7 +1,7 @@
 // The Candidates page, drawn from model/candidates.js's view model: the list's candidates with their tick and the
 // draw (pages/candidate-rows.js, the same rows and writes as the Today page), the user's own holdings placed in the
 // revenue ranking and the ranking (its first rows, all on request). Any stock can be
-// added to the ideas (pages/ideas-dialogs.js, the code filled in). DOM only: every word and number comes from the
+// added to the ideas (pages/ideas-dialogs.js, the code, the source and the reason filled in). DOM only: every word and number comes from the
 // model or text.js. The page has no primary button: it ranks and never recommends. A candidate's or a ranking stock's
 // name opens its detail view (#/candidates/<code>): its chart, its own row as figures, for a 買回 candidate the sold
 // stock's facts, and 加入點子 when its row offers it. A holding's name in 排名內的持股 opens #/holdings/<code>.
@@ -70,15 +70,15 @@ function focusRow(rowKey, key) {
   target.focus();
 }
 
-const addIdea = guard(async (code, rowKey, key) => {
-  await openIdeaDialog(page.app, { code, data: page.vm.data });
+const addIdea = guard(async (s, rowKey, key) => {
+  await openIdeaDialog(page.app, { code: s.code, idea: s.idea, data: page.vm.data });
   focusRow(rowKey, key);
 });
 
 // where: "cand" or "rank" (a code may be on both lists; each row has its own keys)
 function ideaAction(s, where) {
   const rowKey = `${where}:${s.code}`;
-  return { label: C.addIdea, key: `idea:${rowKey}`, run: (focusKey) => addIdea(s.code, rowKey, focusKey) };
+  return { label: C.addIdea, key: `idea:${rowKey}`, run: (focusKey) => addIdea(s, rowKey, focusKey) };
 }
 
 // ---- the candidates
@@ -151,8 +151,8 @@ function back() {
 
 // 加入點子 on the detail view: the row's dialog; afterwards focus goes back to the button, or to the title when the
 // re-read no longer offers it.
-const detailIdea = guard(async (code) => {
-  await openIdeaDialog(page.app, { code, data: page.vm.data });
+const detailIdea = guard(async (d) => {
+  await openIdeaDialog(page.app, { code: d.code, idea: d.idea, data: page.vm.data });
   const shown = (key) => page.root && [...page.root.querySelectorAll("[data-key]")]
     .find((e) => e.dataset.key === key && e.getClientRects().length > 0);
   const target = shown("detail-idea") || shown("detail-title");
@@ -165,7 +165,7 @@ function detailView(vm) {
   const idea = d.canAddIdea
     ? h("div", { class: "detail-actions" }, h("button", {
       type: "button", class: "btn-neutral", "data-key": "detail-idea", "aria-label": T.act.on(C.addIdea, stockLabel(d)),
-      onclick: () => detailIdea(d.code),
+      onclick: () => detailIdea(d),
     }, C.addIdea))
     : null;
   const chart = h("div", { class: "chart" });

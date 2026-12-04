@@ -377,3 +377,34 @@ test("the chart of a candidate is the holdings detail's chart of its series", ()
   assert.ok(chart.points.length > 0);
   assert.ok(chart.points.some((p) => p.line !== null));
 });
+
+// ---- what 加入點子 fills in
+
+test("加入點子 on a new candidate: the list's name as the source, the rule and its rank as the reason", () => {
+  const [c] = vmOf("week").candidates;
+  assert.deepEqual(c.idea, { source: "新候選", reason: "股價創 120 日新高，營收創 12 個月新高；營收百分位 87.5" });
+});
+
+test("加入點子 on a buy-back candidate: 買回候選 and the buy-back rule; no rank when it has none", () => {
+  const c = vmOf("full").candidates.find((x) => x.code === "1102");
+  assert.deepEqual(c.idea, { source: "買回候選", reason: "賣出後收盤站上季線、創 60 日新高" });
+});
+
+test("加入點子 on a ranking row: 營收排名 and its place and figures", () => {
+  const r = vmOf("full").ranking.find((x) => x.code === "2304");
+  assert.deepEqual(r.idea, { source: "營收排名", reason: "營收排名第 1 名／共 8 檔，營收÷前12月最高 1.06；營收百分位 100" });
+});
+
+test("加入點子 on a detail view fills in what its summary's row does: the candidate's, else the ranking's", () => {
+  const cand = vmAt("week", "2301");
+  assert.deepEqual(cand.detail.idea, cand.candidates.find((c) => c.code === "2301").idea);
+  const ranked = vmAt("week", "2304");
+  assert.deepEqual(ranked.detail.idea, ranked.ranking.find((r) => r.code === "2304").idea);
+  assert.deepEqual(vmAt("full", "1102").detail.idea.source, "買回候選");
+});
+
+test("a candidate of a kind the page does not know keeps its kind as the source and no reason", () => {
+  const f = copy("week");
+  f["/api/view"].candidates[0].kind = "other";
+  assert.deepEqual(build(f, ctxOf(f)).candidates[0].idea, { source: "other", reason: "" });
+});

@@ -224,7 +224,11 @@ function freeText(text, required) {
   return { value: t };
 }
 
-export function registerForm(data, ctx, code = "") {
+// start: the code alone, or {code, source, reason} when the form is opened from a row that knows why the stock is
+// there (model/candidates.js idea); every field stays editable.
+export function registerForm(data, ctx, start = "") {
+  const given = obj(start) || { code: start };
+  const textOf = (v) => (typeof v === "string" ? v : "");
   const book = obj(data && data["/api/book"]) || {};
   const live = list(book.ideas).filter(obj);
   const events = list(data && data["/api/events"]).filter(obj);
@@ -233,7 +237,7 @@ export function registerForm(data, ctx, code = "") {
     id: "idea",
     title: I.register,
     submit: I.submit,
-    initial: { code: typeof code === "string" ? code : "", date: ctx.today, source: "", reason: "", wrongIf: "" },
+    initial: { code: textOf(given.code), date: ctx.today, source: textOf(given.source), reason: textOf(given.reason), wrongIf: "" },
     fieldsFor: () => [
       { name: "code", label: F.code, kind: "text" },
       { name: "date", label: F.date, kind: "text" },

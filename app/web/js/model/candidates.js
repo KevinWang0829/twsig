@@ -5,18 +5,19 @@
 //   build(data, ctx) -> null (no list) | {
 //     slots: Slots, places: [text], candidates: Slots.candidates, noCandidates: text ("" when there are some),
 //     mine: [{code, name, named, place, ratio, rank, ranked}],
-//     ranking: [{place, code, name, named, ratio, rank, close, distance, marks, canAddIdea}],
+//     ranking: [{place, code, name, named, ratio, rank, close, distance, marks, canAddIdea, idea}],
 //     liveIdeas: [code] (a code with a live idea is not offered 加入點子 again), data,
 //   }
 //   slotsOf(view, ranking) -> Slots: {free, amount, candidates: [Candidate], entryLeft, rebuyLeft,
 //     canDraw: {entry, rebuy}}
 //   Candidate: {code, name, named, kind, kindLabel, close, rank, distance, level, state, picked, canPick, auto, tick,
-//     candidate} — tick: "pick", "unpick" or "" (model/actions.js tickOf); candidate: the engine's row as received.
+//     idea, candidate} — tick: "pick", "unpick" or "" (model/actions.js tickOf); candidate: the engine's row as
+//     received; idea: {source, reason}, what 加入點子 fills in (the list's name, the rule that put the stock there).
 //   cut(rows, all) -> {rows, toggle}: the first TOP rows unless `all`; toggle: the button's label, "" when the
 //     ranking is not longer than TOP.
 //   build also gives asked: the code in the address (#/candidates/<code>) or null, and detail: null unless asked is
 //     one of the list's candidates or a code of the ranking, then {code, name, named, summary: [[label, value]],
-//     facts: [Fact], canAddIdea}: summary is the candidate's own row (a code on both lists keeps it), else the
+//     facts: [Fact], canAddIdea, idea}: summary is the candidate's own row (a code on both lists keeps it), else the
 //     ranking's row under the ranking's column heads; facts are what model/holdings.js detail gives for the code (the
 //     day's state: a 買回 candidate is a sold stock and has its blocks, a 新候選 or a ranking stock normally none);
 //     canAddIdea: the code has no live idea (the rows offer 加入點子 then). The chart is that detail's chart too.
@@ -88,8 +89,24 @@ function candidateOf(c, view, ranking) {
     canPick: c.can_pick === true,
     auto: c.auto === true,
     tick: tickOf(c, view) || "",
+    idea: candidateIdea(kind, price(c.rank_pct)),
     candidate: c,
   };
+}
+
+function withRank(reason, rank) {
+  return rank === DASH ? reason : C.idea.withRank(reason, rank);
+}
+
+// What 加入點子 fills in on a candidate's row: the list's name as the source, the rule that put it there as the reason.
+function candidateIdea(kind, rank) {
+  if (kind !== "entry" && kind !== "rebuy") return { source: kind === DASH ? "" : kind, reason: "" };
+  return { source: C.idea.source[kind], reason: withRank(C.idea[kind], rank) };
+}
+
+// …and on a ranking row: its place in the ranking and its figures.
+function rankingIdea(r, total) {
+  return { source: C.idea.source.ranking, reason: withRank(C.idea.ranking(C.place(r.place, total), r.ratio), r.rank) };
 }
 
 function count(n) {
@@ -174,7 +191,7 @@ function rankingRows(data, view, ranking) {
   return ranking.map((r, i) => {
     const row = obj(r) || {};
     const code = str(row.code);
-    return {
+    const out = {
       place: String(i + 1),
       code,
       ...label(row.code, row.name),
@@ -185,6 +202,8 @@ function rankingRows(data, view, ranking) {
       marks: joined(held.has(code) ? C.marks.held : "", cands.has(code) ? C.marks.candidate : "", ideas.has(code) ? C.marks.idea : ""),
       canAddIdea: !ideas.has(code),
     };
+    out.idea = rankingIdea(out, ranking.length);
+    return out;
   });
 }
 
@@ -220,6 +239,7 @@ function detailOf(code, cands, rows, liveIdeas, data, today) {
     summary: c ? candidateSummary(c) : rankingSummary(r, rows.length),
     facts: stockDetail(s.code, null, data, today).facts,
     canAddIdea: !liveIdeas.includes(s.code),
+    idea: s.idea,
   };
 }
 

@@ -301,6 +301,28 @@ test("the registration form: five fields, the date prefilled with the server's t
   assert.equal(registerForm(f, ctxOf(f), "2301").initial.code, "2301");
 });
 
+test("opened with no context, 來源 and 理由 start empty", () => {
+  const f = fixture("week");
+  for (const start of [undefined, "", "2301", { code: "2301" }, null]) {
+    const { initial } = registerForm(f, ctxOf(f), start);
+    assert.deepEqual([initial.source, initial.reason], ["", ""], String(start));
+  }
+});
+
+test("opened from a row that knows why: 來源 and 理由 filled in, both editable, the record as before", () => {
+  const f = fixture("week");
+  const form = registerForm(f, ctxOf(f), { code: "2301", source: "新候選", reason: "股價創 120 日新高" });
+  assert.deepEqual(form.initial, { code: "2301", date: "2008-01-02", source: "新候選", reason: "股價創 120 日新高", wrongIf: "" });
+  assert.deepEqual(form.fields.filter((x) => ["source", "reason"].includes(x.name)).map((x) => x.kind), ["text", "area"]);
+  assert.deepEqual(form.build(form.initial).events, [{
+    type: "idea", date: "2008-01-02", id: "idea-2008-01-02-2301", code: "2301", source: "新候選", reason: "股價創 120 日新高",
+    wrong_if: "",
+  }]);
+  const edited = filled(form, { source: "朋友", reason: "" });
+  assert.deepEqual([edited.events[0].source, edited.events[0].reason], ["朋友", ""]);
+  assert.deepEqual(filled(form, { source: " " }), { errors: { source: I.check.source } });
+});
+
 test("registering builds the idea event as the server takes it", () => {
   const f = fixture("week");
   const built = filled(registerForm(f, ctxOf(f)), { code: "2330", source: " 朋友 ", reason: "營收連續創高", wrongIf: "跌破季線" });

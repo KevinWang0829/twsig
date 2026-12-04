@@ -302,6 +302,14 @@ export const T = {
     place: (n, total) => `第 ${n} 名／共 ${total} 檔`,
     marks: { held: "持有", candidate: "候選", idea: "點子" },
     addIdea: "加入點子",
+    // what 加入點子 fills in for 來源 and 理由: the list the stock is on and the rule that put it there
+    idea: {
+      source: { entry: "新候選", rebuy: "買回候選", ranking: "營收排名" },
+      entry: "股價創 120 日新高，營收創 12 個月新高",
+      rebuy: "賣出後收盤站上季線、創 60 日新高",
+      ranking: (place, ratio) => `營收排名${place}，營收÷前12月最高 ${ratio}`,
+      withRank: (reason, rank) => `${reason}；營收百分位 ${rank}`,
+    },
     back: "候選",
     // the labels of a candidate's own figures on its detail view that the row's head does not have
     summary: { kind: "種類", state: "勾選" },
